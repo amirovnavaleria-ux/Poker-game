@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Тыва Покер♠️</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1a2a4a">
+<link rel="apple-touch-icon" href="/icon.svg">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -433,6 +436,10 @@ function endGame() {
   if (confirm('Завершить игру досрочно?')) {
     ws.send(JSON.stringify({ type: 'endGame' }));
   }
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 </script>
 </body>

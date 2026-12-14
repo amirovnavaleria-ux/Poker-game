@@ -23,8 +23,6 @@
     padding: 10px; border-radius: 8px; border: none; font-size: 16px;
     width: 240px; text-align: center;
   }
-  .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-  .checkbox-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: #c9a227; }
   .btn {
     background: #2e8b57; color: #fff; border: none;
     padding: 10px 18px; border-radius: 8px; font-size: 16px; cursor: pointer;
@@ -115,7 +113,6 @@
     padding: 10px 14px; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer;
   }
   .msg { margin-top: 8px; font-size: 14px; text-align: center; min-height: 20px; }
-  .timer { font-size: 13px; color: #f0c674; margin-top: 2px; text-align: center; }
 
   table.results {
     margin-top: 8px; border-collapse: collapse; font-size: 13px;
@@ -142,10 +139,6 @@
 <div class="panel" id="joinPanel">
   <input id="nameInput" placeholder="Ваше имя" maxlength="14">
   <input id="codeInput" placeholder="Код комнаты" maxlength="8">
-  <label class="checkbox-row">
-    <input type="checkbox" id="fillBots" checked>
-    Заполнить свободные места ботами
-  </label>
   <button class="btn" onclick="joinGame()">Войти в комнату</button>
   <div class="msg" id="joinMsg"></div>
 </div>
@@ -182,7 +175,6 @@
   <div class="hand" id="hand"></div>
   <div class="bids" id="bids"></div>
   <div class="msg" id="msg"></div>
-  <div class="timer" id="timer"></div>
   <div id="nextArea"></div>
 </div>
 
@@ -192,8 +184,6 @@ let myName = '';
 let myCode = '';
 let mySeat = -1;
 let state = null;
-let timerInterval = null;
-let lastTurnKey = '';
 
 window.addEventListener('load', () => {
   const savedCode = localStorage.getItem('tyva_code');
@@ -219,8 +209,7 @@ function joinGame() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
 
   ws.onopen = () => {
-    const fillBots = document.getElementById('fillBots').checked;
-    ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode, fillBots }));
+    ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
   };
 
   ws.onmessage = (e) => {
@@ -235,10 +224,6 @@ function joinGame() {
       document.getElementById('joinMsg').textContent = msg.message;
       document.getElementById('msg').textContent = msg.message;
     }
-  };
-
-  ws.onclose = () => {
-    document.getElementById('msg').textContent = 'Соединение потеряно...';
   };
 }
 
@@ -266,23 +251,6 @@ function makeCardEl(card, playable, onClick) {
   return d;
 }
 
-function updateTimer() {
-  const el = document.getElementById('timer');
-  if (!el) return;
-  if (!state || state.phase === 'waiting' || state.phase === 'scoring' || state.phase === 'game_over') {
-    el.textContent = '';
-    return;
-  }
-  if (state.phase === 'bidding') {
-    const my = state.seats[mySeat];
-    el.textContent = (my && my.bid === null) ? 'На заказ: 60 сек' : '';
-  } else if (state.phase === 'playing' && state.turn === mySeat) {
-    el.textContent = 'Ваш ход (60 сек)';
-  } else {
-    el.textContent = '';
-  }
-}
-
 function render() {
   const s = state;
   if (!s) return;
@@ -303,11 +271,10 @@ function render() {
   }
 
   const codeRow = document.getElementById('codeRow');
-  const realPlayers = s.seats.filter(p => p && !p.isBot).length;
-  let endBtn = '';
-  if (mySeat === s.ownerSeat || realPlayers <= 1) {
-    endBtn = ` <button class="btn small danger" onclick="endGame()">Завершить</button>`;
-  }
+  const canEnd = mySeat === s.ownerSeat || s.seats.length <= 1;
+  const endBtn = canEnd
+    ? ` <button class="btn small danger" onclick="endGame()">Завершить</button>`
+    : '';
   codeRow.innerHTML = `Комната: <b>${s.code}</b>
     <button class="btn small" onclick="copyCode('${s.code}')">Скопировать</button>${endBtn}`;
 
@@ -401,7 +368,7 @@ function render() {
       ? 'Ваш ход — нажмите на карту'
       : 'Ходит ' + (s.seats[s.turn]?.name || '...');
   } else if (s.phase === 'scoring') {
-    msgEl.textContent = 'Раунд окончен!';
+    msgEl.textContent = 'Раунд окончен! Следующий раунд начнётся автоматически...';
 
     const table = document.createElement('table');
     table.className = 'results';
@@ -422,12 +389,6 @@ function render() {
       table.appendChild(row);
     }
     document.getElementById('nextArea').appendChild(table);
-
-    const nextBtn = document.createElement('button');
-    nextBtn.className = 'btn';
-    nextBtn.textContent = s.round < 7 ? 'Следующий раунд' : 'Итоги игры';
-    nextBtn.onclick = () => ws.send(JSON.stringify({ type: 'nextRound' }));
-    document.getElementById('nextArea').appendChild(nextBtn);
   } else if (s.phase === 'game_over') {
     const teamA = s.scores[0] + s.scores[2];
     const teamB = s.scores[1] + s.scores[3];
@@ -452,8 +413,6 @@ function render() {
     };
     document.getElementById('nextArea').appendChild(restart);
   }
-
-  updateTimer();
 }
 
 function copyCode(code) {

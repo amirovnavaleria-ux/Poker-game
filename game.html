@@ -259,6 +259,7 @@
 <script>
 let ws = null;
 let myName = '';
+let myPass = '';
 let myCode = '';
 let mySeat = -1;
 let state = null;
@@ -268,9 +269,12 @@ let isConnecting = false;
 
 window.addEventListener('load', () => {
   const savedName = localStorage.getItem('tyva_name');
-  if (savedName) {
+  const savedPass = localStorage.getItem('tyva_pass');
+  if (savedName && savedPass) {
     myName = savedName;
+    myPass = savedPass;
     showLobby(savedName);
+    openWsAndAuth('login', savedName, savedPass);
   }
 });
 
@@ -295,28 +299,37 @@ function doLogin() {
 }
 
 function openWsAndAuth(type, name, pass) {
+  if (isConnecting) return;
+  isConnecting = true;
+
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
   ws.onopen = () => {
+    isConnecting = false;
     ws.send(JSON.stringify({ type, name, pass }));
   };
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type === 'auth_ok') {
       myName = msg.name;
+      myPass = pass;
       localStorage.setItem('tyva_name', myName);
+      localStorage.setItem('tyva_pass', myPass);
       showLobby(myName);
       fetchProfile();
     } else if (msg.type === 'auth_error') {
+      isConnecting = false;
       document.getElementById('authMsg').textContent = msg.message;
       document.getElementById('lobbyMsg').textContent = msg.message;
     } else if (msg.type === 'rooms') {
       renderRooms(msg.rooms);
     } else if (msg.type === 'state') {
+      isConnecting = false;
       state = msg;
       mySeat = msg.mySeat;
       showGame();
       render();
     } else if (msg.type === 'left') {
+      isConnecting = false;
       leaveGame();
     } else if (msg.type === 'error') {
       document.getElementById('lobbyMsg').textContent = msg.message;
@@ -324,6 +337,7 @@ function openWsAndAuth(type, name, pass) {
     }
   };
   ws.onclose = () => {
+    isConnecting = false;
     if (myCode) scheduleReconnect();
   };
   ws.onerror = () => { try { ws.close(); } catch {} };
@@ -371,6 +385,7 @@ function fetchProfile() {
 
 function logout() {
   localStorage.removeItem('tyva_name');
+  localStorage.removeItem('tyva_pass');
   location.reload();
 }
 
@@ -378,7 +393,12 @@ function createRoom() {
   const code = Math.random().toString(36).slice(2, 6).toUpperCase();
   myCode = code;
   if (!ws || ws.readyState !== 1) {
-    openWsAndAuth('login', myName, localStorage.getItem('tyva_pass') || '');
+    openWsAndAuth('login', myName, myPass);
+    setTimeout(() => {
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
+      }
+    }, 500);
     return;
   }
   ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
@@ -392,7 +412,12 @@ function joinRoomByCode() {
   }
   myCode = code;
   if (!ws || ws.readyState !== 1) {
-    openWsAndAuth('login', myName, localStorage.getItem('tyva_pass') || '');
+    openWsAndAuth('login', myName, myPass);
+    setTimeout(() => {
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
+      }
+    }, 500);
     return;
   }
   ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
@@ -419,6 +444,8 @@ function renderRooms(list) {
       myCode = r.code;
       if (ws && ws.readyState === 1) {
         ws.send(JSON.stringify({ type: 'join', name: myName, code: r.code }));
+      } else {
+        openWsAndAuth('login', myName, myPass);
       }
     };
     item.appendChild(btn);
@@ -434,7 +461,7 @@ function scheduleReconnect() {
   if (msgEl) msgEl.textContent = `Соединение потеряно... переподключение (${reconnectAttempts})...`;
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
-    openWsAndAuth('login', myName, localStorage.getItem('tyva_pass') || '');
+    openWsAndAuth('login', myName, myPass);
   }, delay);
 }
 

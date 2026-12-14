@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Тыва Покер♠️</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: radial-gradient(circle at center, #1a2a4a 0%, #0a1226 100%);
+    color: #fff;
+    min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 8px; overflow-x: hidden;
+  }
+  h1 { font-size: 22px; margin: 4px 0; letter-spacing: 1px; }
+  .panel {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    margin-top: 20px;
+  }
+  input {
+    padding: 10px; border-radius: 8px; border: none; font-size: 16px;
+    width: 240px; text-align: center;
+  }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .checkbox-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: #c9a227; }
+  .btn {
+    background: #2e8b57; color: #fff; border: none;
+    padding: 10px 18px; border-radius: 8px; font-size: 16px; cursor: pointer;
+  }
+  .scoreboard {
+    display: flex; gap: 16px; font-size: 14px;
+    background: rgba(0,0,0,0.35); padding: 6px 14px; border-radius: 20px; margin-bottom: 6px;
+  }
+  .teamA { color: #7dd3a0; }
+  .teamB { color: #f0a5a5; }
+  .round { font-size: 13px; opacity: 0.85; margin-bottom: 4px; text-align: center; }
+  .table-wrap { position: relative; width: 100%; max-width: 420px; height: 420px; margin: 0 auto; }
+  .table {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 280px; height: 280px;
+    background: radial-gradient(circle, #1e3a6e 0%, #12264a 100%);
+    border: 5px solid #c9a227; border-radius: 50%;
+    box-shadow: 0 0 30px rgba(0,0,0,0.6), inset 0 0 30px rgba(0,0,0,0.4);
+  }
+  .trick {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: flex-end;
+    width: 250px;
+  }
+  .trick-card { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .trick-card .who {
+    font-size: 11px; padding: 1px 6px; border-radius: 8px;
+    background: rgba(0,0,0,0.45); white-space: nowrap;
+  }
+  .trick-card .who.partner { color: #7dd3a0; }
+  .trick-card .who.enemy { color: #f0a5a5; }
+  .trick-card .who.you { color: #c9a227; }
+
+  .seat { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .seat .name { font-size: 12px; background: rgba(0,0,0,0.45); padding: 2px 8px; border-radius: 10px; }
+  .seat .badge {
+    font-size: 12px; font-weight: bold;
+    background: rgba(201,162,39,0.25); border: 1px solid #c9a227;
+    padding: 2px 8px; border-radius: 10px; min-height: 18px;
+  }
+  .seat.top { top: 0; left: 50%; transform: translateX(-50%); }
+  .seat.left { left: 0; top: 50%; transform: translateY(-50%); }
+  .seat.right { right: 0; top: 50%; transform: translateY(-50%); }
+  .mybadge {
+    font-size: 13px; font-weight: bold;
+    background: rgba(201,162,39,0.25); border: 1px solid #c9a227;
+    padding: 3px 12px; border-radius: 12px; margin-top: 4px; text-align: center;
+  }
+  .card-backs { display: flex; }
+  .card-backs .card-back { margin-left: -14px; }
+  .card-backs .card-back:first-child { margin-left: 0; }
+  .card-back {
+    width: 26px; height: 38px;
+    background: repeating-linear-gradient(45deg, #2e5c9e, #2e5c9e 4px, #1e3f73 4px, #1e3f73 8px);
+    border-radius: 5px; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+  }
+  .hand { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+  .card {
+    background: #fff; color: #111; border-radius: 9px;
+    width: 46px; height: 66px;
+    position: relative; box-shadow: 0 3px 10px rgba(0,0,0,0.55);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: bold; user-select: none; transition: transform 0.1s; overflow: hidden;
+  }
+  .card.red { color: #c0392b; }
+  .card .corner {
+    position: absolute; top: 3px; left: 4px;
+    display: flex; flex-direction: column; align-items: center;
+    line-height: 1; font-size: 13px;
+  }
+  .card .corner .suit { font-size: 11px; margin-top: -1px; }
+  .card .center-suit { font-size: 30px; opacity: 0.95; }
+  .card.playable { cursor: pointer; }
+  .card.playable:active { transform: scale(1.1); }
+  .trick .card { width: 42px; height: 60px; }
+  .trick .card .corner { font-size: 12px; }
+  .trick .card .center-suit { font-size: 26px; }
+
+  .bids { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+  .bids button {
+    background: #c9a227; color: #111; border: none;
+    padding: 10px 14px; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer;
+  }
+  .msg { margin-top: 8px; font-size: 14px; text-align: center; min-height: 20px; }
+  table.results {
+    margin-top: 8px; border-collapse: collapse; font-size: 13px;
+    background: rgba(0,0,0,0.35); border-radius: 8px; overflow: hidden;
+  }
+  table.results th, table.results td { padding: 4px 10px; text-align: center; border-bottom: 1px solid rgba(255,255,255,0.1); }
+  table.results th { background: rgba(201,162,39,0.25); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Тыва Покер♠️</h1>
+
+<div class="panel" id="joinPanel">
+  <input id="nameInput" placeholder="Ваше имя" maxlength="14">
+  <input id="codeInput" placeholder="Код комнаты" maxlength="8">
+  <label class="checkbox-row">
+    <input type="checkbox" id="fillBots" checked>
+    Заполнить свободные места ботами
+  </label>
+  <button class="btn" onclick="joinGame()">Войти в комнату</button>
+  <div class="msg" id="joinMsg"></div>
+</div>
+
+<div id="gamePanel" class="hidden" style="width:100%; display:flex; flex-direction:column; align-items:center;">
+  <div class="scoreboard">
+    <span class="teamA">Команда А: <b id="scoreA">0</b></span>
+    <span class="teamB">Команда Б: <b id="scoreB">0</b></span>
+  </div>
+  <div class="round" id="roundInfo">Ожидание игроков...</div>
+
+  <div class="table-wrap">
+    <div class="table"></div>
+    <div class="seat top" id="seat2">
+      <div class="name" id="name2">—</div>
+      <div class="badge" id="badge2"></div>
+      <div class="card-backs" id="backs2"></div>
+    </div>
+    <div class="seat left" id="seat1">
+      <div class="name" id="name1">—</div>
+      <div class="badge" id="badge1"></div>
+      <div class="card-backs" id="backs1"></div>
+    </div>
+    <div class="seat right" id="seat3">
+      <div class="name" id="name3">—</div>
+      <div class="badge" id="badge3"></div>
+      <div class="card-backs" id="backs3"></div>
+    </div>
+    <div class="trick" id="trick"></div>
+  </div>
+
+  <div class="mybadge" id="mybadge"></div>
+  <div class="hand" id="hand"></div>
+  <div class="bids" id="bids"></div>
+  <div class="msg" id="msg"></div>
+  <div id="nextArea"></div>
+</div>
+
+<script>
+let ws = null;
+let myName = '';
+let myCode = '';
+let mySeat = -1;
+let state = null;
+
+function joinGame() {
+  myName = document.getElementById('nameInput').value.trim() || 'Игрок';
+  myCode = document.getElementById('codeInput').value.trim().toUpperCase();
+  if (!myCode) {
+    document.getElementById('joinMsg').textContent = 'Введите код комнаты';
+    return;
+  }
+
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+
+  ws.onopen = () => {
+    const fillBots = document.getElementById('fillBots').checked;
+    ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode, fillBots }));
+  };
+
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'state') {
+      state = msg;
+      mySeat = msg.mySeat;
+      document.getElementById('joinPanel').classList.add('hidden');
+      document.getElementById('gamePanel').classList.remove('hidden');
+      render();
+    } else if (msg.type === 'error') {
+      document.getElementById('joinMsg').textContent = msg.message;
+      document.getElementById('msg').textContent = msg.message;
+    }
+  };
+}
+
+function seatPos(seat) {
+  const diff = (seat - mySeat + 4) % 4;
+  return ['bottom', 'left', 'top', 'right'][diff];
+}
+
+function makeCardEl(card, playable, onClick) {
+  const d = document.createElement('div');
+  d.className = 'card' + (card.red ? ' red' : '') + (playable ? ' playable' : '');
+
+  const corner = document.createElement('div');
+  corner.className = 'corner';
+  corner.innerHTML = `<span>${card.rank}</span><span class="suit">${card.suit}</span>`;
+
+  const center = document.createElement('div');
+  center.className = 'center-suit';
+  center.textContent = card.suit;
+
+  d.appendChild(corner);
+  d.appendChild(center);
+
+  if (playable && onClick) d.onclick = onClick;
+  return d;
+}
+
+function render() {
+  const s = state;
+  if (!s) return;
+
+  document.getElementById('scoreA').textContent = s.scores[0] + s.scores[2];
+  document.getElementById('scoreB').textContent = s.scores[1] + s.scores[3];
+
+  const dealerName = s.seats[s.dealer]?.name || '—';
+
+  if (s.phase === 'waiting') {
+    document.getElementById('roundInfo').textContent =
+      `Ожидание игроков... (${s.seats.length}/4) · Комната: ${s.code}`;
+  } else if (s.phase === 'game_over') {
+    const teamA = s.scores[0] + s.scores[2];
+    const teamB = s.scores[1] + s.scores[3];
+    document.getElementById('roundInfo').textContent =
+      `Игра окончена! Команда А: ${teamA} — Команда Б: ${teamB}. Победила ${teamA >= teamB ? 'Команда А' : 'Команда Б'}!`;
+  } else {
+    document.getElementById('roundInfo').textContent =
+      `Раунд ${s.round} из 7 · Раздаёт: ${dealerName} · Комната: ${s.code}`;
+  }
+
+  document.getElementById('nextArea').innerHTML = '';
+
+  const trickEl = document.getElementById('trick');
+  trickEl.innerHTML = '';
+  s.trick.forEach(t => {
+    const wrap = document.createElement('div');
+    wrap.className = 'trick-card';
+
+    const cardEl = makeCardEl(t.card, false);
+    wrap.appendChild(cardEl);
+
+    const who = document.createElement('div');
+    const p = s.seats[t.seat];
+    const isMe = t.seat === mySeat;
+    const isPartner = (t.seat + 2) % 4 === mySeat;
+
+    who.className = 'who ' + (isMe ? 'you' : isPartner ? 'partner' : 'enemy');
+    who.textContent = isMe ? 'Вы' : (p?.name || 'Игрок');
+    wrap.appendChild(who);
+
+    trickEl.appendChild(wrap);
+  });
+
+  for (let i = 0; i < 4; i++) {
+    if (i === mySeat) continue;
+    const elName = document.getElementById('name' + i);
+    const elBadge = document.getElementById('badge' + i);
+    const elBacks = document.getElementById('backs' + i);
+    if (!elName) continue;
+
+    elName.textContent = s.seats[i]?.name || '—';
+    const p = s.seats[i];
+    if (p && p.bid !== null) {
+      elBadge.innerHTML = `заказ: ${p.bid} · <span style="color:#7dd3a0">взял: ${p.tricks}</span>`;
+    } else {
+      elBadge.textContent = '';
+    }
+
+    elBacks.innerHTML = '';
+    if (p) {
+      for (let k = 0; k < p.cardsLeft; k++) {
+        const cb = document.createElement('div');
+        cb.className = 'card-back';
+        elBacks.appendChild(cb);
+      }
+    }
+
+    const seatEl = document.getElementById('seat' + i);
+    if (seatEl) seatEl.className = 'seat ' + seatPos(i);
+  }
+
+  const my = s.seats[mySeat];
+  const myBadge = document.getElementById('mybadge');
+  if (my && my.bid !== null) {
+    myBadge.innerHTML = `${my.name} (вы) · заказ: ${my.bid} · <span style="color:#7dd3a0">взяли: ${my.tricks}</span>`;
+  } else {
+    myBadge.textContent = my ? my.name + ' (вы)' : '';
+  }
+
+  const handEl = document.getElementById('hand');
+  handEl.innerHTML = '';
+  s.hand.forEach((c) => {
+    const canPlay = s.phase === 'playing' && s.turn === mySeat;
+    const onClick = canPlay
+      ? () => ws.send(JSON.stringify({ type: 'play', cardId: c.id }))
+      : null;
+    handEl.appendChild(makeCardEl(c, canPlay, onClick));
+  });
+
+  const bidsEl = document.getElementById('bids');
+  bidsEl.innerHTML = '';
+  const msgEl = document.getElementById('msg');
+
+  if (s.phase === 'bidding') {
+    if (my && my.bid === null) {
+      msgEl.textContent = 'Выберите заказ взяток (0–7)';
+      for (let i = 0; i <= 7; i++) {
+        const b = document.createElement('button');
+        b.textContent = i;
+        b.onclick = () => ws.send(JSON.stringify({ type: 'bid', value: i }));
+        bidsEl.appendChild(b);
+      }
+    } else {
+      msgEl.textContent = 'Ожидание заказов других игроков...';
+    }
+  } else if (s.phase === 'playing') {
+    msgEl.textContent = s.turn === mySeat
+      ? 'Ваш ход — нажмите на карту'
+      : 'Ходит ' + (s.seats[s.turn]?.name || '...');
+  } else if (s.phase === 'scoring') {
+    msgEl.textContent = 'Раунд окончен!';
+
+    const table = document.createElement('table');
+    table.className = 'results';
+    table.innerHTML = `<tr><th>Игрок</th><th>Заказ</th><th>Взял</th><th>Очки</th></tr>`;
+    for (let i = 0; i < 4; i++) {
+      const p = s.seats[i];
+      if (!p) continue;
+      let pts = 0;
+      const bid = p.bid;
+      const taken = p.tricks;
+      if (bid === 0) pts = taken === 0 ? 5 : taken;
+      else if (taken === bid) pts = 10 * bid;
+      else if (taken > bid) pts = taken;
+      else pts = -10 * (bid - taken);
+
+      const row = document.createElement('tr');
+      row.innerHTML = `<td>${p.name}${i === mySeat ? ' (вы)' : ''}</td><td>${bid}</td><td>${taken}</td><td>${pts > 0 ? '+' : ''}${pts}</td>`;
+      table.appendChild(row);
+    }
+    document.getElementById('nextArea').appendChild(table);
+
+    const nextBtn = document.createElement('button');
+    nextBtn.className = 'btn';
+    nextBtn.textContent = s.round < 7 ? 'Следующий раунд' : 'Итоги игры';
+    nextBtn.onclick = () => ws.send(JSON.stringify({ type: 'nextRound' }));
+    document.getElementById('nextArea').appendChild(nextBtn);
+  }
+}
+</script>
+</body>
+</html>

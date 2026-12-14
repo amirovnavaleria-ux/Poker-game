@@ -3,15 +3,38 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.json': 'application/manifest+json; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon'
+};
+
 const server = http.createServer((req, res) => {
-  const file = path.join(__dirname, 'game.html');
+  let urlPath = (req.url || '/').split('?')[0];
+  if (urlPath === '/') urlPath = '/game.html';
+
+  const safePath = path.normalize(urlPath).replace(/^(\.\.[\/\\])+/, '');
+  const file = path.join(__dirname, safePath);
+
   fs.readFile(file, (err, data) => {
     if (err) {
-      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Ошибка загрузки game.html');
+      const gameFile = path.join(__dirname, 'game.html');
+      fs.readFile(gameFile, (e2, d2) => {
+        if (e2) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Not found');
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(d2);
+      });
       return;
     }
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    const ext = path.extname(file).toLowerCase();
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
     res.end(data);
   });
 });
@@ -133,7 +156,6 @@ function startRound(room) {
   room.trickCounts = [0, 0, 0, 0];
   room.lastTrickWinner = null;
   room.phase = 'bidding';
-  // первый ход — тот, кто раздавал
   room.turn = room.dealer;
   broadcast(room);
   scheduleHumanBidTimeout(room);
@@ -269,7 +291,6 @@ function scoreRound(room) {
   room.phase = 'scoring';
   broadcast(room);
 
-  // Автоматический переход к следующему раунду без подтверждения
   addTimer(room, () => {
     if (room.phase !== 'scoring') return;
     if (room.round < 7) {
@@ -386,8 +407,7 @@ wss.on('connection', (ws) => {
 
     if (data.type === 'endGame') {
       if (!room) return;
-      const realPlayers = room.players;
-      if (realPlayers.length > 1 && player.seat !== room.ownerSeat) {
+      if (room.players.length > 1 && player.seat !== room.ownerSeat) {
         ws.send(JSON.stringify({ type: 'error', message: 'Завершить игру может только создатель комнаты' }));
         return;
       }

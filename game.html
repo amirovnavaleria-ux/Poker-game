@@ -192,7 +192,17 @@ let mySeat = -1;
 let state = null;
 let timerInterval = null;
 let turnStartTime = 0;
-let turnPhase = '';
+
+// Автоподключение при перезагрузке
+window.addEventListener('load', () => {
+  const savedCode = localStorage.getItem('tyva_code');
+  const savedName = localStorage.getItem('tyva_name');
+  if (savedCode && savedName) {
+    document.getElementById('nameInput').value = savedName;
+    document.getElementById('codeInput').value = savedCode;
+    joinGame();
+  }
+});
 
 function joinGame() {
   myName = document.getElementById('nameInput').value.trim() || 'Игрок';
@@ -201,6 +211,9 @@ function joinGame() {
     document.getElementById('joinMsg').textContent = 'Введите код комнаты';
     return;
   }
+
+  localStorage.setItem('tyva_code', myCode);
+  localStorage.setItem('tyva_name', myName);
 
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
 
@@ -429,7 +442,11 @@ function render() {
     const restart = document.createElement('button');
     restart.className = 'btn';
     restart.textContent = '🔄 Играть снова';
-    restart.onclick = () => location.reload();
+    restart.onclick = () => {
+      localStorage.removeItem('tyva_code');
+      localStorage.removeItem('tyva_name');
+      location.reload();
+    };
     document.getElementById('nextArea').appendChild(restart);
   }
 

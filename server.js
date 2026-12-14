@@ -50,6 +50,22 @@ function cardValue(c) {
   return rv;
 }
 
+// Оценка силы руки для заказа
+function estimateBid(hand) {
+  let strength = 0;
+  for (const c of hand) {
+    if (c.key === 'S' && c.rank === '6') strength += 3.0;
+    else if (c.key === 'C' && c.rank === '6') strength += 2.5;
+    else if (c.key === 'S') strength += 1.2 + RANKS.indexOf(c.rank) * 0.15;
+    else if (c.rank === 'A') strength += 0.9;
+    else if (c.rank === 'K') strength += 0.5;
+  }
+  let bid = Math.round(strength);
+  if (bid < 0) bid = 0;
+  if (bid > 7) bid = 7;
+  return bid;
+}
+
 const rooms = new Map();
 
 function makeRoom(code) {
@@ -86,6 +102,7 @@ function broadcast(room) {
         seats: room.players.map(pl => ({
           seat: pl.seat,
           name: pl.name,
+          isBot: !!pl.isBot,
           connected: pl.connected,
           bid: pl.bid,
           tricks: pl.tricks,
@@ -112,6 +129,28 @@ function startRound(room) {
   room.phase = 'bidding';
   room.turn = (room.dealer + 1) % 4;
   broadcast(room);
+  scheduleBotBids(room);
+}
+
+function scheduleBotBids(room) {
+  room.players.forEach((p, i) => {
+    if (p.isBot) {
+      setTimeout(() => {
+        if (room.phase !== 'bidding') return;
+        if (p.bid !== null) return;
+        p.bid = estimateBid(p.hand);
+        if (room.players.every(pl => pl.bid !== null)) {
+          room.bids = room.players.map(pl => pl.bid);
+          room.phase = 'playing';
+          room.turn = (room.dealer + 1) % 4;
+          broadcast(room);
+          scheduleBotTurn(room);
+        } else {
+          broadcast(room);
+        }
+      }, 400 + i * 250);
+    }
+  });
 }
 
 function legalPlay(room, player, card) {
@@ -143,6 +182,101 @@ function legalPlay(room, player, card) {
     return card.key === 'S';
   }
   return true;
+}
+
+function botChooseCard(room, player) {
+  const legal = player.hand.filter(c => legalPlay(room, player, c));
+  if (legal.length === 0) return null;
+  if (legal.length === 1) return legal[0];
+
+  const partnerSeat = (player.seat + 2) % 4;
+  const leadSeat = room.trick.length > 0 ? room.trick[0].seat : null;
+  const isFollowingPartner = room.trick.length > 0 && leadSeat === partnerSeat;
+
+  let currentWinner = null;
+  if (room.trick.length > 0) {
+    currentWinner = room.trick[0];
+    for (let i = 1; i < room.trick.length; i++) {
+      if (cardValue(room.trick[i].card) > cardValue(currentWinner.card)) {
+        currentWinner = room.trick[i];
+      }
+    }
+  }
+
+  if (room.trick.length === 0) {
+    // Ходим: выбираем старшую в длинной масти, избегая супер-козырей без нужды
+    const nonTrump = legal.filter(c => !(c.key === 'S') && !(c.key === 'C' && c.rank === '6'));
+    const pool = nonTrump.length > 0 ? nonTrump : legal;
+    pool.sort((a, b) => cardValue(b) - cardValue(a));
+    return pool[0];
+  }
+
+  if (isFollowingPartner && currentWinner && currentWinner.seat === partnerSeat) {
+    // Партнёр сейчас берёт — сбрасываем самую слабую
+    legal.sort((a, b) => cardValue(a) - cardValue(b));
+    return legal[0];
+  }
+
+  // Пытаемся взять взятку: выбираем минимальную карту, которая бьёт текущую
+  const winning = legal.filter(c => cardValue(c) > cardValue(currentWinner.card));
+  if (winning.length > 0) {
+    winning.sort((a, b) => cardValue(a) - cardValue(b));
+    return winning[0];
+  }
+
+  // Не можем взять — кладём самую слабую
+  legal.sort((a, b) => cardValue(a) - cardValue(b));
+  return legal[0];
+}
+
+function scheduleBotTurn(room) {
+  if (room.phase !== 'playing') return;
+  const p = room.players[room.turn];
+  if (!p || !p.isBot) return;
+
+  setTimeout(() => {
+    if (room.phase !== 'playing') return;
+    const current = room.players[room.turn];
+    if (!current || !current.isBot) return;
+    const card = botChooseCard(room, current);
+    if (card) playCard(room, current, card);
+  }, 700);
+}
+
+function playCard(room, player, card) {
+  const idx = player.hand.findIndex(c => c.id === card.id);
+  if (idx === -1) return;
+  player.hand.splice(idx, 1);
+
+  if (room.trick.length === 0) room.leadSuit = card.key;
+  room.trick.push({ seat: player.seat, card });
+  broadcast(room);
+
+  if (room.trick.length === 4) {
+    let winner = room.trick[0];
+    for (let i = 1; i < 4; i++) {
+      if (cardValue(room.trick[i].card) > cardValue(winner.card)) winner = room.trick[i];
+    }
+    room.players[winner.seat].tricks++;
+    room.trickCounts[winner.seat]++;
+    room.turn = winner.seat;
+    room.trick = [];
+    room.leadSuit = null;
+
+    setTimeout(() => {
+      if (room.phase !== 'playing') return;
+      if (room.players.every(p => p.hand.length === 0)) {
+        scoreRound(room);
+      } else {
+        broadcast(room);
+        scheduleBotTurn(room);
+      }
+    }, 700);
+  } else {
+    room.turn = (player.seat + 1) % 4;
+    broadcast(room);
+    scheduleBotTurn(room);
+  }
 }
 
 function scoreRound(room) {
@@ -193,9 +327,30 @@ wss.on('connection', (ws) => {
         bid: null,
         tricks: 0,
         score: 0,
-        connected: true
+        connected: true,
+        isBot: false
       };
       room.players.push(player);
+
+      // Добиваем ботов до 4 (если игрок один или с друзьями, но не хватает)
+      const botsNeeded = 4 - room.players.length;
+      if (botsNeeded > 0 && data.fillBots) {
+        for (let i = 0; i < botsNeeded; i++) {
+          const botSeat = room.players.length;
+          room.players.push({
+            id: 'bot-' + botSeat,
+            name: 'Бот ' + (botSeat + 1),
+            ws: null,
+            seat: botSeat,
+            hand: [],
+            bid: null,
+            tricks: 0,
+            score: 0,
+            connected: true,
+            isBot: true
+          });
+        }
+      }
 
       if (room.players.length === 4) {
         room.dealer = Math.floor(Math.random() * 4);
@@ -214,11 +369,13 @@ wss.on('connection', (ws) => {
       const val = Number(data.value);
       if (isNaN(val) || val < 0 || val > 7) return;
       player.bid = val;
+
       if (room.players.every(p => p.bid !== null)) {
         room.bids = room.players.map(p => p.bid);
         room.phase = 'playing';
         room.turn = (room.dealer + 1) % 4;
         broadcast(room);
+        scheduleBotTurn(room);
       } else {
         broadcast(room);
       }
@@ -238,33 +395,7 @@ wss.on('connection', (ws) => {
         return;
       }
 
-      player.hand.splice(idx, 1);
-      if (room.trick.length === 0) room.leadSuit = card.key;
-      room.trick.push({ seat: player.seat, card });
-      broadcast(room);
-
-      if (room.trick.length === 4) {
-        let winner = room.trick[0];
-        for (let i = 1; i < 4; i++) {
-          if (cardValue(room.trick[i].card) > cardValue(winner.card)) winner = room.trick[i];
-        }
-        room.players[winner.seat].tricks++;
-        room.trickCounts[winner.seat]++;
-        room.turn = winner.seat;
-        room.trick = [];
-        room.leadSuit = null;
-
-        setTimeout(() => {
-          if (room.players.every(p => p.hand.length === 0)) {
-            scoreRound(room);
-          } else {
-            broadcast(room);
-          }
-        }, 700);
-      } else {
-        room.turn = (player.seat + 1) % 4;
-        broadcast(room);
-      }
+      playCard(room, player, card);
       return;
     }
 

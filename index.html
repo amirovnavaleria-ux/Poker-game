@@ -3,86 +3,265 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Рамс Онлайн</title>
+<title>Тыва Покер♠️</title>
 <style>
-  body { font-family: Arial, sans-serif; background: #0b3d2e; color: white; margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; }
-  h1 { margin: 0 0 10px; }
-  .table { background: #145a42; border: 4px solid #c9a227; border-radius: 50%; width: 300px; height: 300px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; margin: 16px 0; padding: 10px; }
-  .card { background: white; color: #111; border-radius: 8px; width: 44px; height: 62px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 17px; box-shadow: 0 2px 6px rgba(0,0,0,0.4); }
+  body { font-family: Arial, sans-serif; background: #0b3d2e; color: white; margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; }
+  h1 { margin: 0 0 6px; font-size: 24px; }
+  .info { font-size: 14px; opacity: .9; margin-bottom: 8px; text-align: center; }
+  .table { background: #145a42; border: 4px solid #c9a227; border-radius: 50%; width: 290px; height: 290px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; margin: 8px 0; padding: 8px; }
+  .trick { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; min-height: 66px; align-items: center; }
+  .card { background: white; color: #111; border-radius: 8px; width: 42px; height: 60px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 16px; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
   .card.red { color: #c0392b; }
-  .bids { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 12px; }
-  .bids button { background: #c9a227; color: #111; border: none; padding: 10px 14px; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer; }
-  .msg { margin-top: 12px; opacity: 0.85; text-align: center; }
-  .btn { background: #2e8b57; color: white; border: none; padding: 12px 20px; border-radius: 8px; font-size: 16px; cursor: pointer; margin-top: 10px; }
+  .card.click { cursor: pointer; outline: 2px solid #c9a227; }
+  .hand { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+  .bids { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
+  .bids button { background: #c9a227; color: #111; border: none; padding: 10px 14px; border-radius: 8px; font-weight: bold; font-size: 16px; }
+  .msg { margin-top: 8px; opacity: .9; text-align: center; font-size: 14px; }
+  .btn { background: #2e8b57; color: white; border: none; padding: 10px 18px; border-radius: 8px; font-size: 15px; margin-top: 10px; }
 </style>
 </head>
 <body>
-  <h1>🃏 Рамс Онлайн</h1>
-  <p>Ваши карты:</p>
-  <div class="table" id="hand"></div>
-  <div class="bids" id="bids"></div>
-  <p class="msg" id="msg">Выберите заказ взяток</p>
-  <div id="nextArea"></div>
-  <script>
-    const SUITS = [
-      { key: 'S', sym: '♠', red: false },
-      { key: 'C', sym: '♣', red: false },
-      { key: 'D', sym: '♦', red: true },
-      { key: 'H', sym: '♥', red: true }
-    ];
-    const RANKS = ['6','7','8','9','10','J','Q','K','A'];
-    const REMOVED = new Set(['6H','7H','8H','6D','7D','8D','7C','8C']);
+<h1>Тыва Покер♠️</h1>
+<div class="info" id="info">Раунд 1 из 7 · Команда А (вы) vs Команда Б</div>
+<div class="table">
+  <div class="trick" id="trick"></div>
+</div>
+<div class="hand" id="hand"></div>
+<div class="bids" id="bids"></div>
+<div class="msg" id="msg">Выберите заказ взяток</div>
+<div id="nextArea"></div>
 
-    function buildDeck() {
-      const deck = [];
-      for (const s of SUITS) {
-        for (const r of RANKS) {
-          const id = r + s.key;
-          if (!REMOVED.has(id)) deck.push({ rank: r, suit: s.sym, red: s.red, id });
-        }
-      }
-      return deck;
+<script>
+const SUITS = [
+  { key: 'S', sym: '♠', red: false },
+  { key: 'C', sym: '♣', red: false },
+  { key: 'D', sym: '♦', red: true },
+  { key: 'H', sym: '♥', red: true }
+];
+const RANKS = ['6','7','8','9','10','J','Q','K','A'];
+const REMOVED = new Set(['6H','7H','8H','6D','7D','8D','7C','8C']);
+
+function buildDeck() {
+  const d = [];
+  for (const s of SUITS) for (const r of RANKS) {
+    const id = r + s.key;
+    if (!REMOVED.has(id)) d.push({ rank: r, suit: s.sym, key: s.key, red: s.red, id });
+  }
+  return d;
+}
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function cardValue(c) {
+  if (c.key === 'S' && c.rank === '6') return 1000;
+  if (c.key === 'C' && c.rank === '6') return 900;
+  const rv = RANKS.indexOf(c.rank);
+  if (c.key === 'S') return 500 + rv;
+  return rv;
+}
+
+let state = {
+  round: 1,
+  players: [null, null, null, null],
+  trick: [],
+  turn: 0,
+  bids: [null, null, null, null],
+  trickCounts: [0, 0, 0, 0],
+  scores: [0, 0, 0, 0],
+  phase: 'bidding',
+  leadSuit: null
+};
+
+function newDeal() {
+  const deck = shuffle(buildDeck());
+  state.players = [0,1,2,3].map(i => ({
+    seat: i,
+    hand: deck.slice(i * 7, i * 7 + 7),
+    name: i === 0 ? 'Вы' : 'Бот ' + i
+  }));
+  state.trick = [];
+  state.bids = [null, null, null, null];
+  state.trickCounts = [0, 0, 0, 0];
+  state.phase = 'bidding';
+  state.leadSuit = null;
+  const dealer = Math.floor(Math.random() * 4);
+  state.turn = (dealer + 1) % 4;
+  render();
+}
+
+function render() {
+  document.getElementById('info').textContent =
+    `Раунд ${state.round} из 7 · Счёт: Вы(1+3): ${state.scores[0]+state.scores[2]} — Боты(2+4): ${state.scores[1]+state.scores[3]}`;
+
+  const trickEl = document.getElementById('trick');
+  trickEl.innerHTML = '';
+  state.trick.forEach(t => {
+    const d = document.createElement('div');
+    d.className = 'card' + (t.card.red ? ' red' : '');
+    d.textContent = t.card.rank + t.card.suit;
+    d.title = state.players[t.seat].name;
+    trickEl.appendChild(d);
+  });
+
+  const handEl = document.getElementById('hand');
+  handEl.innerHTML = '';
+  state.players[0].hand.forEach((c, idx) => {
+    const d = document.createElement('div');
+    d.className = 'card' + (c.red ? ' red' : '') + (state.phase === 'playing' && state.turn === 0 ? ' click' : '');
+    d.textContent = c.rank + c.suit;
+    if (state.phase === 'playing' && state.turn === 0) {
+      d.onclick = () => humanPlay(idx);
     }
-    function shuffle(arr) {
-      for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [arr[i], arr[j]] = [arr[j], arr[i]];
-      }
-      return arr;
-    }
+    handEl.appendChild(d);
+  });
 
-    const deck = shuffle(buildDeck());
-    const hand = deck.slice(0, 7);
+  const bidsEl = document.getElementById('bids');
+  bidsEl.innerHTML = '';
+  const msgEl = document.getElementById('msg');
 
-    const h = document.getElementById('hand');
-    hand.forEach(c => {
-      const d = document.createElement('div');
-      d.className = 'card' + (c.red ? ' red' : '');
-      d.textContent = c.rank + c.suit;
-      h.appendChild(d);
-    });
-
-    const bidsEl = document.getElementById('bids');
-    const msgEl = document.getElementById('msg');
-    const nextArea = document.getElementById('nextArea');
-    let chosenBid = null;
-
+  if (state.phase === 'bidding') {
+    msgEl.textContent = 'Выберите заказ взяток (0–7)';
     for (let i = 0; i <= 7; i++) {
-      const btn = document.createElement('button');
-      btn.textContent = i;
-      btn.onclick = () => {
-        if (chosenBid !== null) return;
-        chosenBid = i;
-        msgEl.textContent = 'Ваш заказ: ' + i + ' взяток. Начинаем розыгрыш!';
-        bidsEl.style.display = 'none';
-        const restart = document.createElement('button');
-        restart.className = 'btn';
-        restart.textContent = '🔄 Новая раздача';
-        restart.onclick = () => location.reload();
-        nextArea.appendChild(restart);
+      const b = document.createElement('button');
+      b.textContent = i;
+      b.onclick = () => {
+        state.bids[0] = i;
+        for (let s = 1; s < 4; s++) {
+          state.bids[s] = Math.floor(Math.random() * 3);
+        }
+        msgEl.textContent = 'Заказы: ' + state.bids.map((b, i) => (i === 0 ? 'Вы:' : 'Б' + i + ':') + b).join(' · ');
+        state.phase = 'playing';
+        render();
+        setTimeout(botTurn, 600);
       };
-      bidsEl.appendChild(btn);
+      bidsEl.appendChild(b);
     }
-  </script>
+  } else if (state.phase === 'playing') {
+    msgEl.textContent = state.turn === 0 ? 'Ваш ход — нажмите на карту' : 'Ходит ' + state.players[state.turn].name + '...';
+  } else if (state.phase === 'scoring') {
+    msgEl.textContent = 'Раунд окончен!';
+    const nextBtn = document.createElement('button');
+    nextBtn.className = 'btn';
+    nextBtn.textContent = state.round < 7 ? 'Следующий раунд' : 'Итоги игры';
+    nextBtn.onclick = () => {
+      if (state.round < 7) {
+        state.round++;
+        newDeal();
+      } else {
+        finishGame();
+      }
+    };
+    document.getElementById('nextArea').innerHTML = '';
+    document.getElementById('nextArea').appendChild(nextBtn);
+  }
+}
+
+function legalPlay(player, card) {
+  if (state.trick.length === 0) return true;
+  const lead = state.leadSuit;
+  const hasLead = player.hand.some(c => c.key === lead);
+  if (hasLead) return card.key === lead;
+  const hasTrump = player.hand.some(c => c.key === 'S');
+  if (hasTrump) return card.key === 'S';
+  return true;
+}
+
+function botTurn() {
+  if (state.phase !== 'playing') return;
+  if (state.turn === 0) return;
+  const p = state.players[state.turn];
+  const legal = p.hand.filter(c => legalPlay(p, c));
+  const card = legal[Math.floor(Math.random() * legal.length)];
+  playCard(state.turn, card);
+}
+
+function humanPlay(idx) {
+  if (state.phase !== 'playing' || state.turn !== 0) return;
+  const p = state.players[0];
+  const card = p.hand[idx];
+  if (!legalPlay(p, card)) {
+    document.getElementById('msg').textContent = 'Нельзя: нужно следовать масти или козырю';
+    return;
+  }
+  playCard(0, card);
+}
+
+function playCard(seat, card) {
+  const p = state.players[seat];
+  const idx = p.hand.findIndex(c => c.id === card.id);
+  p.hand.splice(idx, 1);
+
+  if (state.trick.length === 0) state.leadSuit = card.key;
+  state.trick.push({ seat, card });
+  render();
+
+  if (state.trick.length === 4) {
+    let winner = state.trick[0];
+    for (let i = 1; i < 4; i++) {
+      if (cardValue(state.trick[i].card) > cardValue(winner.card)) winner = state.trick[i];
+    }
+    state.trickCounts[winner.seat]++;
+    state.turn = winner.seat;
+    state.trick = [];
+    state.leadSuit = null;
+    setTimeout(() => {
+      if (state.players[0].hand.length === 0 && state.players[1].hand.length === 0 &&
+          state.players[2].hand.length === 0 && state.players[3].hand.length === 0) {
+        scoreRound();
+      } else {
+        render();
+        setTimeout(botTurn, 600);
+      }
+    }, 800);
+  } else {
+    state.turn = (seat + 1) % 4;
+    render();
+    if (state.turn !== 0) setTimeout(botTurn, 600);
+  }
+}
+
+function scoreRound() {
+  for (let i = 0; i < 4; i++) {
+    const bid = state.bids[i];
+    const taken = state.trickCounts[i];
+    let pts = 0;
+    if (bid === 0) {
+      pts = taken === 0 ? 5 : taken;
+    } else if (taken === bid) {
+      pts = 10 * bid;
+    } else if (taken > bid) {
+      pts = taken;
+    } else {
+      pts = -10 * (bid - taken);
+    }
+    state.scores[i] += pts;
+  }
+  state.phase = 'scoring';
+  render();
+}
+
+function finishGame() {
+  const teamA = state.scores[0] + state.scores[2];
+  const teamB = state.scores[1] + state.scores[3];
+  document.getElementById('msg').textContent =
+    `Игра окончена! Команда А: ${teamA} — Команда Б: ${teamB}. Победила ${teamA >= teamB ? 'Команда А (вы и Бот 2)' : 'Команда Б (Бот 1 и Бот 3)'}!`;
+  document.getElementById('nextArea').innerHTML = '';
+  const restart = document.createElement('button');
+  restart.className = 'btn';
+  restart.textContent = '🔄 Играть снова';
+  restart.onclick = () => {
+    state.round = 1;
+    state.scores = [0, 0, 0, 0];
+    newDeal();
+  };
+  document.getElementById('nextArea').appendChild(restart);
+}
+
+newDeal();
+</script>
 </body>
 </html>

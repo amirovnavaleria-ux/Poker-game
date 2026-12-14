@@ -187,6 +187,9 @@ let myName = '';
 let myCode = '';
 let mySeat = -1;
 let state = null;
+let reconnectTimer = null;
+let reconnectAttempts = 0;
+let isConnecting = false;
 
 window.addEventListener('load', () => {
   const savedCode = localStorage.getItem('tyva_code');
@@ -209,10 +212,20 @@ function joinGame() {
   localStorage.setItem('tyva_code', myCode);
   localStorage.setItem('tyva_name', myName);
 
+  connect();
+}
+
+function connect() {
+  if (isConnecting) return;
+  isConnecting = true;
+
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
 
   ws.onopen = () => {
+    isConnecting = false;
+    reconnectAttempts = 0;
     ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
+    document.getElementById('msg').textContent = '';
   };
 
   ws.onmessage = (e) => {
@@ -228,6 +241,29 @@ function joinGame() {
       document.getElementById('msg').textContent = msg.message;
     }
   };
+
+  ws.onclose = () => {
+    isConnecting = false;
+    scheduleReconnect();
+  };
+
+  ws.onerror = () => {
+    try { ws.close(); } catch {}
+  };
+}
+
+function scheduleReconnect() {
+  if (reconnectTimer) return;
+  reconnectAttempts++;
+  const delay = Math.min(1000 * reconnectAttempts, 5000);
+
+  const msgEl = document.getElementById('msg');
+  if (msgEl) msgEl.textContent = `Соединение потеряно... переподключение (${reconnectAttempts})...`;
+
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    connect();
+  }, delay);
 }
 
 function seatPos(seat) {

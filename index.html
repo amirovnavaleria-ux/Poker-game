@@ -19,16 +19,12 @@
     display: flex; flex-direction: column; align-items: center; gap: 8px;
     margin-top: 20px;
   }
-  input[type="text"], input:not([type]) {
+  input {
     padding: 10px; border-radius: 8px; border: none; font-size: 16px;
     width: 240px; text-align: center;
   }
-  .checkbox-row {
-    display: flex; align-items: center; gap: 8px; font-size: 14px;
-  }
-  .checkbox-row input[type="checkbox"] {
-    width: 18px; height: 18px; accent-color: #c9a227;
-  }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .checkbox-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: #c9a227; }
   .btn {
     background: #2e8b57; color: #fff; border: none;
     padding: 10px 18px; border-radius: 8px; font-size: 16px; cursor: pointer;
@@ -40,9 +36,7 @@
   .teamA { color: #7dd3a0; }
   .teamB { color: #f0a5a5; }
   .round { font-size: 13px; opacity: 0.85; margin-bottom: 4px; text-align: center; }
-  .table-wrap {
-    position: relative; width: 100%; max-width: 420px; height: 420px; margin: 0 auto;
-  }
+  .table-wrap { position: relative; width: 100%; max-width: 420px; height: 420px; margin: 0 auto; }
   .table {
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
     width: 280px; height: 280px;
@@ -52,12 +46,22 @@
   }
   .trick {
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; align-items: center;
-    width: 200px;
+    display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: flex-end;
+    width: 250px;
   }
-  .seat {
-    position: absolute; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  .trick-card {
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
   }
+  .trick-card .who {
+    font-size: 11px; padding: 1px 6px; border-radius: 8px;
+    background: rgba(0,0,0,0.45);
+    white-space: nowrap;
+  }
+  .trick-card .who.partner { color: #7dd3a0; }
+  .trick-card .who.enemy { color: #f0a5a5; }
+  .trick-card .who.you { color: #c9a227; }
+
+  .seat { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 3px; }
   .seat .name { font-size: 12px; background: rgba(0,0,0,0.45); padding: 2px 8px; border-radius: 10px; }
   .seat .badge {
     font-size: 12px; font-weight: bold;
@@ -82,14 +86,26 @@
   }
   .hand { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
   .card {
-    background: #fff; color: #111; border-radius: 8px;
-    width: 44px; height: 62px;
+    background: #fff; color: #111; border-radius: 9px;
+    width: 46px; height: 66px;
+    position: relative; box-shadow: 0 3px 10px rgba(0,0,0,0.55);
     display: flex; align-items: center; justify-content: center;
-    font-weight: bold; font-size: 17px; box-shadow: 0 3px 8px rgba(0,0,0,0.5);
+    font-weight: bold; user-select: none; transition: transform 0.1s; overflow: hidden;
   }
   .card.red { color: #c0392b; }
+  .card .corner {
+    position: absolute; top: 3px; left: 4px;
+    display: flex; flex-direction: column; align-items: center;
+    line-height: 1; font-size: 13px;
+  }
+  .card .corner .suit { font-size: 11px; margin-top: -1px; }
+  .card .center-suit { font-size: 30px; opacity: 0.95; }
   .card.playable { cursor: pointer; }
-  .card.playable:active { transform: scale(1.08); }
+  .card.playable:active { transform: scale(1.1); }
+  .trick .card { width: 42px; height: 60px; }
+  .trick .card .corner { font-size: 12px; }
+  .trick .card .center-suit { font-size: 26px; }
+
   .bids { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
   .bids button {
     background: #c9a227; color: #111; border: none;
@@ -195,6 +211,25 @@ function seatPos(seat) {
   return ['bottom', 'left', 'top', 'right'][diff];
 }
 
+function makeCardEl(card, playable, onClick) {
+  const d = document.createElement('div');
+  d.className = 'card' + (card.red ? ' red' : '') + (playable ? ' playable' : '');
+
+  const corner = document.createElement('div');
+  corner.className = 'corner';
+  corner.innerHTML = `<span>${card.rank}</span><span class="suit">${card.suit}</span>`;
+
+  const center = document.createElement('div');
+  center.className = 'center-suit';
+  center.textContent = card.suit;
+
+  d.appendChild(corner);
+  d.appendChild(center);
+
+  if (playable && onClick) d.onclick = onClick;
+  return d;
+}
+
 function render() {
   const s = state;
   if (!s) return;
@@ -219,13 +254,26 @@ function render() {
 
   document.getElementById('nextArea').innerHTML = '';
 
+  // Взятка — с подписью, кто положил
   const trickEl = document.getElementById('trick');
   trickEl.innerHTML = '';
   s.trick.forEach(t => {
-    const d = document.createElement('div');
-    d.className = 'card' + (t.card.red ? ' red' : '');
-    d.textContent = t.card.rank + t.card.suit;
-    trickEl.appendChild(d);
+    const wrap = document.createElement('div');
+    wrap.className = 'trick-card';
+
+    const cardEl = makeCardEl(t.card, false);
+    wrap.appendChild(cardEl);
+
+    const who = document.createElement('div');
+    const p = s.seats[t.seat];
+    const isMe = t.seat === mySeat;
+    const isPartner = (t.seat + 2) % 4 === mySeat;
+
+    who.className = 'who ' + (isMe ? 'you' : isPartner ? 'partner' : 'enemy');
+    who.textContent = isMe ? 'Вы' : (p?.name || 'Игрок');
+    wrap.appendChild(who);
+
+    trickEl.appendChild(wrap);
   });
 
   for (let i = 0; i < 4; i++) {
@@ -266,14 +314,12 @@ function render() {
 
   const handEl = document.getElementById('hand');
   handEl.innerHTML = '';
-  s.hand.forEach((c, idx) => {
-    const d = document.createElement('div');
-    d.className = 'card' + (c.red ? ' red' : '') + (s.phase === 'playing' && s.turn === mySeat ? ' playable' : '');
-    d.textContent = c.rank + c.suit;
-    if (s.phase === 'playing' && s.turn === mySeat) {
-      d.onclick = () => ws.send(JSON.stringify({ type: 'play', cardId: c.id }));
-    }
-    handEl.appendChild(d);
+  s.hand.forEach((c) => {
+    const canPlay = s.phase === 'playing' && s.turn === mySeat;
+    const onClick = canPlay
+      ? () => ws.send(JSON.stringify({ type: 'play', cardId: c.id }))
+      : null;
+    handEl.appendChild(makeCardEl(c, canPlay, onClick));
   });
 
   const bidsEl = document.getElementById('bids');

@@ -193,7 +193,7 @@ let myCode = '';
 let mySeat = -1;
 let state = null;
 let timerInterval = null;
-let turnStartTime = 0;
+let lastTurnKey = '';
 
 window.addEventListener('load', () => {
   const savedCode = localStorage.getItem('tyva_code');
@@ -236,6 +236,10 @@ function joinGame() {
       document.getElementById('msg').textContent = msg.message;
     }
   };
+
+  ws.onclose = () => {
+    document.getElementById('msg').textContent = 'Соединение потеряно...';
+  };
 }
 
 function seatPos(seat) {
@@ -262,26 +266,21 @@ function makeCardEl(card, playable, onClick) {
   return d;
 }
 
-function startTurnTimer() {
-  if (timerInterval) clearInterval(timerInterval);
-  turnStartTime = Date.now();
-  timerInterval = setInterval(() => {
-    const el = document.getElementById('timer');
-    if (!state || state.phase === 'waiting' || state.phase === 'scoring' || state.phase === 'game_over') {
-      el.textContent = '';
-      return;
-    }
-    const elapsed = Math.floor((Date.now() - turnStartTime) / 1000);
-    const left = Math.max(0, 30 - elapsed);
-    if (state.phase === 'bidding') {
-      const my = state.seats[mySeat];
-      el.textContent = (my && my.bid === null) ? `Осталось на заказ: ${left} сек` : '';
-    } else if (state.phase === 'playing' && state.turn === mySeat) {
-      el.textContent = `Осталось на ход: ${left} сек`;
-    } else {
-      el.textContent = '';
-    }
-  }, 500);
+function updateTimer() {
+  const el = document.getElementById('timer');
+  if (!el) return;
+  if (!state || state.phase === 'waiting' || state.phase === 'scoring' || state.phase === 'game_over') {
+    el.textContent = '';
+    return;
+  }
+  if (state.phase === 'bidding') {
+    const my = state.seats[mySeat];
+    el.textContent = (my && my.bid === null) ? 'На заказ: 60 сек' : '';
+  } else if (state.phase === 'playing' && state.turn === mySeat) {
+    el.textContent = 'Ваш ход (60 сек)';
+  } else {
+    el.textContent = '';
+  }
 }
 
 function render() {
@@ -391,10 +390,7 @@ function render() {
       for (let i = 0; i <= 7; i++) {
         const b = document.createElement('button');
         b.textContent = i;
-        b.onclick = () => {
-          ws.send(JSON.stringify({ type: 'bid', value: i }));
-          startTurnTimer();
-        };
+        b.onclick = () => ws.send(JSON.stringify({ type: 'bid', value: i }));
         bidsEl.appendChild(b);
       }
     } else {
@@ -457,7 +453,7 @@ function render() {
     document.getElementById('nextArea').appendChild(restart);
   }
 
-  startTurnTimer();
+  updateTimer();
 }
 
 function copyCode(code) {

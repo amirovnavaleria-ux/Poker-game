@@ -12,6 +12,27 @@ const MIME = {
   '.ico': 'image/x-icon'
 };
 
+const USERS_FILE = path.join(__dirname, 'users.json');
+
+function loadUsers() {
+  try {
+    const data = fs.readFileSync(USERS_FILE, 'utf8');
+    return JSON.parse(data || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function saveUsers(users) {
+  try {
+    fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
+  } catch (e) {
+    console.error('Ошибка сохранения users.json', e);
+  }
+}
+
+const users = loadUsers();
+
 const server = http.createServer((req, res) => {
   let urlPath = (req.url || '/').split('?')[0];
   if (urlPath === '/') urlPath = '/game.html';
@@ -92,7 +113,8 @@ function makeRoom(code) {
     lastTrickWinner: null,
     timers: [],
     turnTimer: null,
-    chat: []
+    chat: [],
+    finished: false
   };
 }
 
@@ -303,20 +325,75 @@ function scoreRound(room) {
       startRound(room);
     } else {
       room.phase = 'game_over';
+      room.finished = true;
+      recordStats(room);
       broadcast(room);
     }
   }, 2000);
 }
 
+function recordStats(room) {
+  if (!room.finished) return;
+  const teamA = room.scores[0] + room.scores[2];
+  const teamB = room.scores[1] + room.scores[3];
+  room.players.forEach((p, i) => {
+    if (!p.name) return;
+    const u = users[p.name];
+    if (!u) return;
+    u.games = (u.games || 0) + 1;
+    u.points = (u.points || 0) + room.scores[i];
+    const isTeamA = (i === 0 || i === 2);
+    const won = isTeamA ? teamA >= teamB : teamB > teamA;
+    if (won) u.wins = (u.wins || 0) + 1;
+    saveUsers(users);
+  });
+}
+
 wss.on('connection', (ws) => {
   let player = null;
   let room = null;
+  let authName = null;
 
   ws.on('message', (raw) => {
     let data;
     try { data = JSON.parse(raw); } catch { return; }
 
+    if (data.type === 'register') {
+      const name = String(data.name || '').trim().slice(0, 14);
+      const pass = String(data.pass || '').trim();
+      if (!name || !pass) {
+        ws.send(JSON.stringify({ type: 'auth_error', message: 'Введите имя и пароль' }));
+        return;
+      }
+      if (users[name]) {
+        ws.send(JSON.stringify({ type: 'auth_error', message: 'Имя уже занято' }));
+        return;
+      }
+      users[name] = { pass, games: 0, wins: 0, points: 0, created: Date.now() };
+      saveUsers(users);
+      authName = name;
+      ws.send(JSON.stringify({ type: 'auth_ok', name }));
+      return;
+    }
+
+    if (data.type === 'login') {
+      const name = String(data.name || '').trim().slice(0, 14);
+      const pass = String(data.pass || '').trim();
+      const u = users[name];
+      if (!u || u.pass !== pass) {
+        ws.send(JSON.stringify({ type: 'auth_error', message: 'Неверное имя или пароль' }));
+        return;
+      }
+      authName = name;
+      ws.send(JSON.stringify({ type: 'auth_ok', name }));
+      return;
+    }
+
     if (data.type === 'join') {
+      if (!authName) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Сначала войдите' }));
+        return;
+      }
       if (room) return;
       const code = (data.code || '').toUpperCase().trim();
       if (!code) return;
@@ -324,9 +401,7 @@ wss.on('connection', (ws) => {
       if (!rooms.has(code)) rooms.set(code, makeRoom(code));
       room = rooms.get(code);
 
-      const existing = room.players.find(
-        p => p.name === (data.name || '').slice(0, 14)
-      );
+      const existing = room.players.find(p => p.name === authName);
       if (existing) {
         existing.ws = ws;
         existing.connected = true;
@@ -347,7 +422,7 @@ wss.on('connection', (ws) => {
       const seat = room.players.length;
       player = {
         id: data.id || Math.random().toString(36).slice(2),
-        name: (data.name || 'Игрок ' + (seat + 1)).slice(0, 14),
+        name: authName,
         ws,
         seat,
         hand: [],
@@ -365,6 +440,7 @@ wss.on('connection', (ws) => {
 
       if (room.players.length === 4) {
         room.dealer = Math.floor(Math.random() * 4);
+        room.finished = false;
         startRound(room);
       } else {
         broadcast(room);
@@ -377,12 +453,7 @@ wss.on('connection', (ws) => {
     if (data.type === 'chat') {
       const text = String(data.text || '').slice(0, 200).trim();
       if (!text) return;
-      room.chat.push({
-        name: player.name,
-        seat: player.seat,
-        text,
-        time: Date.now()
-      });
+      room.chat.push({ name: player.name, seat: player.seat, text, time: Date.now() });
       if (room.chat.length > 50) room.chat.shift();
       broadcast(room);
       return;
@@ -449,6 +520,8 @@ wss.on('connection', (ws) => {
       }
       clearTimers(room);
       room.phase = 'game_over';
+      room.finished = true;
+      recordStats(room);
       broadcast(room);
       return;
     }

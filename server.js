@@ -91,7 +91,8 @@ function makeRoom(code) {
     trickCounts: [0, 0, 0, 0],
     lastTrickWinner: null,
     timers: [],
-    turnTimer: null
+    turnTimer: null,
+    chat: []
   };
 }
 
@@ -136,7 +137,8 @@ function broadcast(room) {
         })),
         hand: p.hand,
         mySeat: p.seat,
-        ownerSeat: room.ownerSeat
+        ownerSeat: room.ownerSeat,
+        chat: room.chat.slice(-15)
       }));
     }
   }
@@ -371,6 +373,20 @@ wss.on('connection', (ws) => {
     }
 
     if (!room || !player) return;
+
+    if (data.type === 'chat') {
+      const text = String(data.text || '').slice(0, 200).trim();
+      if (!text) return;
+      room.chat.push({
+        name: player.name,
+        seat: player.seat,
+        text,
+        time: Date.now()
+      });
+      if (room.chat.length > 50) room.chat.shift();
+      broadcast(room);
+      return;
+    }
 
     if (data.type === 'bid') {
       if (room.phase !== 'bidding') return;

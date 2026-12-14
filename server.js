@@ -1,6 +1,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { WebSocketServer } = require('ws');
 
 const server = http.createServer((req, res) => {
   const file = path.join(__dirname, 'index.html');
@@ -12,6 +13,280 @@ const server = http.createServer((req, res) => {
     }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(data);
+  });
+});
+
+const wss = new WebSocketServer({ server });
+
+const SUITS = [
+  { key: 'S', sym: '♠', red: false },
+  { key: 'C', sym: '♣', red: false },
+  { key: 'D', sym: '♦', red: true },
+  { key: 'H', sym: '♥', red: true }
+];
+const RANKS = ['6','7','8','9','10','J','Q','K','A'];
+const REMOVED = new Set(['6H','7H','8H','6D','7D','8D','7C','8C']);
+
+function buildDeck() {
+  const d = [];
+  for (const s of SUITS) for (const r of RANKS) {
+    const id = r + s.key;
+    if (!REMOVED.has(id)) d.push({ rank: r, suit: s.sym, key: s.key, red: s.red, id });
+  }
+  return d;
+}
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function cardValue(c) {
+  if (c.key === 'S' && c.rank === '6') return 1000;
+  if (c.key === 'C' && c.rank === '6') return 900;
+  const rv = RANKS.indexOf(c.rank);
+  if (c.key === 'S') return 500 + rv;
+  return rv;
+}
+
+const rooms = new Map();
+
+function makeRoom(code) {
+  return {
+    code,
+    players: [],
+    phase: 'waiting',
+    round: 1,
+    scores: [0, 0, 0, 0],
+    dealer: 0,
+    turn: 0,
+    trick: [],
+    leadSuit: null,
+    bids: [null, null, null, null],
+    trickCounts: [0, 0, 0, 0]
+  };
+}
+
+function broadcast(room) {
+  for (const p of room.players) {
+    if (p.ws && p.ws.readyState === 1) {
+      p.ws.send(JSON.stringify({
+        type: 'state',
+        phase: room.phase,
+        round: room.round,
+        code: room.code,
+        turn: room.turn,
+        dealer: room.dealer,
+        trick: room.trick,
+        leadSuit: room.leadSuit,
+        bids: room.phase === 'bidding' ? [null, null, null, null] : room.bids,
+        trickCounts: room.trickCounts,
+        scores: room.scores,
+        seats: room.players.map(pl => ({
+          seat: pl.seat,
+          name: pl.name,
+          connected: pl.connected,
+          bid: pl.bid,
+          tricks: pl.tricks,
+          cardsLeft: pl.hand.length
+        })),
+        hand: p.hand,
+        mySeat: p.seat
+      }));
+    }
+  }
+}
+
+function startRound(room) {
+  const deck = shuffle(buildDeck());
+  room.players.forEach((p, i) => {
+    p.hand = deck.slice(i * 7, i * 7 + 7);
+    p.bid = null;
+    p.tricks = 0;
+  });
+  room.trick = [];
+  room.leadSuit = null;
+  room.bids = [null, null, null, null];
+  room.trickCounts = [0, 0, 0, 0];
+  room.phase = 'bidding';
+  room.turn = (room.dealer + 1) % 4;
+  broadcast(room);
+}
+
+function legalPlay(room, player, card) {
+  if (room.trick.length === 0) return true;
+
+  const lead = room.leadSuit;
+  const first = room.trick[0].card;
+  const isSixSpadesLead = first.key === 'S' && first.rank === '6';
+
+  if (isSixSpadesLead) {
+    const sixClubs = player.hand.find(c => c.key === 'C' && c.rank === '6');
+    if (sixClubs) return card.key === 'C' && card.rank === '6';
+
+    const spades = player.hand.filter(c => c.key === 'S');
+    if (spades.length > 0) {
+      let best = spades[0];
+      for (const s of spades) if (cardValue(s) > cardValue(best)) best = s;
+      return card.id === best.id;
+    }
+    return true;
+  }
+
+  const hasLead = player.hand.some(c => c.key === lead);
+  if (hasLead) return card.key === lead;
+
+  const spades = player.hand.filter(c => c.key === 'S');
+  if (spades.length > 0) {
+    if (spades.length === 1 && spades[0].rank === '6') return true;
+    return card.key === 'S';
+  }
+  return true;
+}
+
+function scoreRound(room) {
+  for (let i = 0; i < 4; i++) {
+    const p = room.players[i];
+    const bid = p.bid;
+    const taken = p.tricks;
+    let pts = 0;
+    if (bid === 0) pts = taken === 0 ? 5 : taken;
+    else if (taken === bid) pts = 10 * bid;
+    else if (taken > bid) pts = taken;
+    else pts = -10 * (bid - taken);
+    p.score += pts;
+    room.scores[i] += pts;
+  }
+  room.phase = 'scoring';
+  broadcast(room);
+}
+
+wss.on('connection', (ws) => {
+  let player = null;
+  let room = null;
+
+  ws.on('message', (raw) => {
+    let data;
+    try { data = JSON.parse(raw); } catch { return; }
+
+    if (data.type === 'join') {
+      if (room) return;
+      const code = (data.code || '').toUpperCase().trim();
+      if (!code) return;
+
+      if (!rooms.has(code)) rooms.set(code, makeRoom(code));
+      room = rooms.get(code);
+
+      if (room.players.length >= 4) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Комната заполнена' }));
+        return;
+      }
+
+      const seat = room.players.length;
+      player = {
+        id: data.id || Math.random().toString(36).slice(2),
+        name: (data.name || 'Игрок ' + (seat + 1)).slice(0, 14),
+        ws,
+        seat,
+        hand: [],
+        bid: null,
+        tricks: 0,
+        score: 0,
+        connected: true
+      };
+      room.players.push(player);
+
+      if (room.players.length === 4) {
+        room.dealer = Math.floor(Math.random() * 4);
+        startRound(room);
+      } else {
+        broadcast(room);
+      }
+      return;
+    }
+
+    if (!room || !player) return;
+
+    if (data.type === 'bid') {
+      if (room.phase !== 'bidding') return;
+      if (player.bid !== null) return;
+      const val = Number(data.value);
+      if (isNaN(val) || val < 0 || val > 7) return;
+      player.bid = val;
+      if (room.players.every(p => p.bid !== null)) {
+        room.bids = room.players.map(p => p.bid);
+        room.phase = 'playing';
+        room.turn = (room.dealer + 1) % 4;
+        broadcast(room);
+      } else {
+        broadcast(room);
+      }
+      return;
+    }
+
+    if (data.type === 'play') {
+      if (room.phase !== 'playing') return;
+      if (room.turn !== player.seat) return;
+
+      const idx = player.hand.findIndex(c => c.id === data.cardId);
+      if (idx === -1) return;
+      const card = player.hand[idx];
+
+      if (!legalPlay(room, player, card)) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Нельзя: нужно следовать масти или козырю' }));
+        return;
+      }
+
+      player.hand.splice(idx, 1);
+      if (room.trick.length === 0) room.leadSuit = card.key;
+      room.trick.push({ seat: player.seat, card });
+      broadcast(room);
+
+      if (room.trick.length === 4) {
+        let winner = room.trick[0];
+        for (let i = 1; i < 4; i++) {
+          if (cardValue(room.trick[i].card) > cardValue(winner.card)) winner = room.trick[i];
+        }
+        room.players[winner.seat].tricks++;
+        room.trickCounts[winner.seat]++;
+        room.turn = winner.seat;
+        room.trick = [];
+        room.leadSuit = null;
+
+        setTimeout(() => {
+          if (room.players.every(p => p.hand.length === 0)) {
+            scoreRound(room);
+          } else {
+            broadcast(room);
+          }
+        }, 700);
+      } else {
+        room.turn = (player.seat + 1) % 4;
+        broadcast(room);
+      }
+      return;
+    }
+
+    if (data.type === 'nextRound') {
+      if (room.phase !== 'scoring') return;
+      if (room.round < 7) {
+        const lastWinner = room.players.find(p => p.tricks > 0);
+        room.dealer = lastWinner ? lastWinner.seat : room.dealer;
+        room.round++;
+        startRound(room);
+      } else {
+        room.phase = 'game_over';
+        broadcast(room);
+      }
+    }
+  });
+
+  ws.on('close', () => {
+    if (player && room) {
+      player.connected = false;
+      broadcast(room);
+    }
   });
 });
 

@@ -20,18 +20,31 @@
   h1 { font-size: 22px; margin: 4px 0; letter-spacing: 1px; }
   .panel {
     display: flex; flex-direction: column; align-items: center; gap: 8px;
-    margin-top: 20px;
+    margin-top: 20px; width: 100%; max-width: 340px;
   }
   input {
     padding: 10px; border-radius: 8px; border: none; font-size: 16px;
-    width: 240px; text-align: center;
+    width: 100%; text-align: center;
   }
   .btn {
     background: #2e8b57; color: #fff; border: none;
     padding: 10px 18px; border-radius: 8px; font-size: 16px; cursor: pointer;
+    width: 100%;
   }
-  .btn.small { padding: 6px 12px; font-size: 13px; }
+  .btn.small { padding: 6px 12px; font-size: 13px; width: auto; }
   .btn.danger { background: #8b2e2e; }
+  .btn.gold { background: #c9a227; color: #111; }
+  .row { display: flex; gap: 8px; width: 100%; }
+  .row input { flex: 1; }
+
+  .profile {
+    margin-top: 10px; padding: 10px 14px; border-radius: 12px;
+    background: rgba(0,0,0,0.35); width: 100%; max-width: 340px;
+    font-size: 14px; text-align: left;
+  }
+  .profile h3 { margin-bottom: 6px; color: #c9a227; }
+  .profile .stat { margin-bottom: 3px; }
+
   .scoreboard {
     display: flex; gap: 16px; font-size: 14px;
     background: rgba(0,0,0,0.35); padding: 6px 14px; border-radius: 20px; margin-bottom: 6px;
@@ -143,12 +156,8 @@
   }
   .chat-log .m { margin-bottom: 3px; word-break: break-word; }
   .chat-log .m b { color: #c9a227; }
-  .chat-input {
-    display: flex; gap: 6px;
-  }
-  .chat-input input {
-    flex: 1; width: auto; text-align: left; padding: 8px; font-size: 14px;
-  }
+  .chat-input { display: flex; gap: 6px; }
+  .chat-input input { flex: 1; width: auto; text-align: left; padding: 8px; font-size: 14px; }
   .chat-input button {
     background: #2e8b57; color: #fff; border: none; padding: 8px 12px;
     border-radius: 8px; font-size: 14px; cursor: pointer;
@@ -160,13 +169,28 @@
 <body>
 <h1>Тыва Покер♠️</h1>
 
-<div class="panel" id="joinPanel">
-  <input id="nameInput" placeholder="Ваше имя" maxlength="14">
-  <input id="codeInput" placeholder="Код комнаты" maxlength="8">
-  <button class="btn" onclick="joinGame()">Войти в комнату</button>
-  <div class="msg" id="joinMsg"></div>
+<!-- Экран регистрации / входа -->
+<div class="panel" id="authPanel">
+  <input id="authName" placeholder="Ваше имя" maxlength="14">
+  <input id="authPass" type="password" placeholder="Пароль" maxlength="30">
+  <button class="btn" onclick="doRegister()">Зарегистрироваться</button>
+  <button class="btn gold" onclick="doLogin()">Войти</button>
+  <div class="msg" id="authMsg"></div>
 </div>
 
+<!-- Экран лобби (после входа) -->
+<div class="panel hidden" id="lobbyPanel">
+  <div class="profile" id="profileBox"></div>
+  <button class="btn" onclick="createRoom()">Создать комнату</button>
+  <div class="row">
+    <input id="codeInput" placeholder="Код комнаты" maxlength="8">
+    <button class="btn small" onclick="joinRoomByCode()">Войти</button>
+  </div>
+  <div class="msg" id="lobbyMsg"></div>
+  <button class="btn small danger" onclick="logout()">Выйти из аккаунта</button>
+</div>
+
+<!-- Игровой экран -->
 <div id="gamePanel" class="hidden" style="width:100%; display:flex; flex-direction:column; align-items:center;">
   <div class="scoreboard">
     <span class="teamA">Команда А: <b id="scoreA">0</b></span>
@@ -222,81 +246,140 @@ let reconnectAttempts = 0;
 let isConnecting = false;
 
 window.addEventListener('load', () => {
-  const savedCode = localStorage.getItem('tyva_code');
   const savedName = localStorage.getItem('tyva_name');
-  if (savedCode && savedName) {
-    document.getElementById('nameInput').value = savedName;
-    document.getElementById('codeInput').value = savedCode;
-    joinGame();
+  if (savedName) {
+    myName = savedName;
+    showLobby(savedName);
   }
 });
 
-function joinGame() {
-  myName = document.getElementById('nameInput').value.trim() || 'Игрок';
-  myCode = document.getElementById('codeInput').value.trim().toUpperCase();
-  if (!myCode) {
-    document.getElementById('joinMsg').textContent = 'Введите код комнаты';
+function doRegister() {
+  const name = document.getElementById('authName').value.trim();
+  const pass = document.getElementById('authPass').value.trim();
+  if (!name || !pass) {
+    document.getElementById('authMsg').textContent = 'Введите имя и пароль';
     return;
   }
-
-  localStorage.setItem('tyva_code', myCode);
-  localStorage.setItem('tyva_name', myName);
-
-  connect();
+  openWsAndAuth('register', name, pass);
 }
 
-function connect() {
-  if (isConnecting) return;
-  isConnecting = true;
+function doLogin() {
+  const name = document.getElementById('authName').value.trim();
+  const pass = document.getElementById('authPass').value.trim();
+  if (!name || !pass) {
+    document.getElementById('authMsg').textContent = 'Введите имя и пароль';
+    return;
+  }
+  openWsAndAuth('login', name, pass);
+}
 
+function openWsAndAuth(type, name, pass) {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-
   ws.onopen = () => {
-    isConnecting = false;
-    reconnectAttempts = 0;
-    ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
-    document.getElementById('msg').textContent = '';
+    ws.send(JSON.stringify({ type, name, pass }));
   };
-
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
-    if (msg.type === 'state') {
+    if (msg.type === 'auth_ok') {
+      myName = msg.name;
+      localStorage.setItem('tyva_name', myName);
+      showLobby(myName);
+      fetchProfile();
+    } else if (msg.type === 'auth_error') {
+      document.getElementById('authMsg').textContent = msg.message;
+      document.getElementById('lobbyMsg').textContent = msg.message;
+    } else if (msg.type === 'state') {
       state = msg;
       mySeat = msg.mySeat;
-      document.getElementById('joinPanel').classList.add('hidden');
-      document.getElementById('gamePanel').classList.remove('hidden');
+      showGame();
       render();
     } else if (msg.type === 'left') {
-      localStorage.removeItem('tyva_code');
-      localStorage.removeItem('tyva_name');
-      location.reload();
+      leaveGame();
     } else if (msg.type === 'error') {
-      document.getElementById('joinMsg').textContent = msg.message;
+      document.getElementById('lobbyMsg').textContent = msg.message;
       document.getElementById('msg').textContent = msg.message;
     }
   };
-
   ws.onclose = () => {
-    isConnecting = false;
-    scheduleReconnect();
+    if (myCode) scheduleReconnect();
   };
+  ws.onerror = () => { try { ws.close(); } catch {} };
+}
 
-  ws.onerror = () => {
-    try { ws.close(); } catch {}
-  };
+function showLobby(name) {
+  document.getElementById('authPanel').classList.add('hidden');
+  document.getElementById('lobbyPanel').classList.remove('hidden');
+  document.getElementById('gamePanel').classList.add('hidden');
+  document.getElementById('profileBox').innerHTML = `<h3>Личный кабинет: ${name}</h3><div class="stat">Загрузка статистики...</div>`;
+}
+
+function showGame() {
+  document.getElementById('authPanel').classList.add('hidden');
+  document.getElementById('lobbyPanel').classList.add('hidden');
+  document.getElementById('gamePanel').classList.remove('hidden');
+}
+
+function leaveGame() {
+  myCode = '';
+  document.getElementById('gamePanel').classList.add('hidden');
+  document.getElementById('lobbyPanel').classList.remove('hidden');
+  fetchProfile();
+}
+
+function fetchProfile() {
+  fetch('/stats?name=' + encodeURIComponent(myName))
+    .then(r => r.json())
+    .then(data => {
+      document.getElementById('profileBox').innerHTML = `
+        <h3>Личный кабинет: ${myName}</h3>
+        <div class="stat">Игр: ${data.games || 0}</div>
+        <div class="stat">Побед: ${data.wins || 0}</div>
+        <div class="stat">Очков: ${data.points || 0}</div>
+      `;
+    })
+    .catch(() => {
+      document.getElementById('profileBox').innerHTML = `<h3>Личный кабинет: ${myName}</h3><div class="stat">Статистика недоступна</div>`;
+    });
+}
+
+function logout() {
+  localStorage.removeItem('tyva_name');
+  location.reload();
+}
+
+function createRoom() {
+  const code = Math.random().toString(36).slice(2, 6).toUpperCase();
+  myCode = code;
+  if (!ws || ws.readyState !== 1) {
+    openWsAndAuth('login', myName, '');
+    return;
+  }
+  ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
+}
+
+function joinRoomByCode() {
+  const code = document.getElementById('codeInput').value.trim().toUpperCase();
+  if (!code) {
+    document.getElementById('lobbyMsg').textContent = 'Введите код комнаты';
+    return;
+  }
+  myCode = code;
+  if (!ws || ws.readyState !== 1) {
+    openWsAndAuth('login', myName, '');
+    return;
+  }
+  ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
 }
 
 function scheduleReconnect() {
   if (reconnectTimer) return;
   reconnectAttempts++;
   const delay = Math.min(1000 * reconnectAttempts, 5000);
-
   const msgEl = document.getElementById('msg');
   if (msgEl) msgEl.textContent = `Соединение потеряно... переподключение (${reconnectAttempts})...`;
-
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
-    connect();
+    openWsAndAuth('login', myName, localStorage.getItem('tyva_pass') || '');
   }, delay);
 }
 
@@ -308,18 +391,14 @@ function seatPos(seat) {
 function makeCardEl(card, playable, onClick) {
   const d = document.createElement('div');
   d.className = 'card' + (card.red ? ' red' : '') + (playable ? ' playable' : '');
-
   const corner = document.createElement('div');
   corner.className = 'corner';
   corner.innerHTML = `<span>${card.rank}</span><span class="suit">${card.suit}</span>`;
-
   const center = document.createElement('div');
   center.className = 'center-suit';
   center.textContent = card.suit;
-
   d.appendChild(corner);
   d.appendChild(center);
-
   if (playable && onClick) d.onclick = onClick;
   return d;
 }
@@ -360,19 +439,15 @@ function render() {
   s.trick.forEach(t => {
     const wrap = document.createElement('div');
     wrap.className = 'trick-card';
-
     const cardEl = makeCardEl(t.card, false);
     wrap.appendChild(cardEl);
-
     const who = document.createElement('div');
     const p = s.seats[t.seat];
     const isMe = t.seat === mySeat;
     const isPartner = (t.seat + 2) % 4 === mySeat;
-
     who.className = 'who ' + (isMe ? 'you' : isPartner ? 'partner' : 'enemy');
     who.textContent = isMe ? 'Вы' : (p?.name || 'Игрок');
     wrap.appendChild(who);
-
     trickEl.appendChild(wrap);
   });
 
@@ -382,7 +457,6 @@ function render() {
     const elBadge = document.getElementById('badge' + i);
     const elBacks = document.getElementById('backs' + i);
     if (!elName) continue;
-
     elName.textContent = s.seats[i]?.name || '—';
     const p = s.seats[i];
     if (p && p.bid !== null) {
@@ -390,7 +464,6 @@ function render() {
     } else {
       elBadge.textContent = '';
     }
-
     elBacks.innerHTML = '';
     if (p) {
       for (let k = 0; k < p.cardsLeft; k++) {
@@ -399,7 +472,6 @@ function render() {
         elBacks.appendChild(cb);
       }
     }
-
     const seatEl = document.getElementById('seat' + i);
     if (seatEl) seatEl.className = 'seat ' + seatPos(i);
   }
@@ -416,9 +488,7 @@ function render() {
   handEl.innerHTML = '';
   s.hand.forEach((c) => {
     const canPlay = s.phase === 'playing' && s.turn === mySeat;
-    const onClick = canPlay
-      ? () => ws.send(JSON.stringify({ type: 'play', cardId: c.id }))
-      : null;
+    const onClick = canPlay ? () => ws.send(JSON.stringify({ type: 'play', cardId: c.id })) : null;
     handEl.appendChild(makeCardEl(c, canPlay, onClick));
   });
 
@@ -444,7 +514,6 @@ function render() {
       : 'Ходит ' + (s.seats[s.turn]?.name || '...');
   } else if (s.phase === 'scoring') {
     msgEl.textContent = 'Раунд окончен! Следующий раунд начнётся автоматически...';
-
     const table = document.createElement('table');
     table.className = 'results';
     table.innerHTML = `<tr><th>Игрок</th><th>Заказ</th><th>Взял</th><th>Очки</th></tr>`;
@@ -458,7 +527,6 @@ function render() {
       else if (taken === bid) pts = 10 * bid;
       else if (taken > bid) pts = taken;
       else pts = -10 * (bid - taken);
-
       const row = document.createElement('tr');
       row.innerHTML = `<td>${p.name}${i === mySeat ? ' (вы)' : ''}</td><td>${bid}</td><td>${taken}</td><td>${pts > 0 ? '+' : ''}${pts}</td>`;
       table.appendChild(row);
@@ -468,7 +536,6 @@ function render() {
     const teamA = s.scores[0] + s.scores[2];
     const teamB = s.scores[1] + s.scores[3];
     const winner = teamA >= teamB ? 'Команда А' : 'Команда Б';
-
     const finalCard = document.createElement('div');
     finalCard.className = 'final-card';
     finalCard.innerHTML = `
@@ -477,13 +544,11 @@ function render() {
       <div class="winner">Победила ${winner}!</div>
     `;
     document.getElementById('nextArea').appendChild(finalCard);
-
     const restart = document.createElement('button');
     restart.className = 'btn';
     restart.textContent = '🔄 Играть снова';
     restart.onclick = () => {
       localStorage.removeItem('tyva_code');
-      localStorage.removeItem('tyva_name');
       location.reload();
     };
     document.getElementById('nextArea').appendChild(restart);
@@ -507,10 +572,7 @@ function renderChat(chat) {
 }
 
 function escapeHtml(str) {
-  return String(str)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
+  return String(str).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
 function sendChat() {

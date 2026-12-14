@@ -83,7 +83,8 @@ function makeRoom(code) {
     bids: [null, null, null, null],
     trickCounts: [0, 0, 0, 0],
     lastTrickWinner: null,
-    timers: []
+    timers: [],
+    turnTimer: null
   };
 }
 
@@ -91,11 +92,16 @@ function clearTimers(room) {
   if (!room.timers) return;
   for (const t of room.timers) clearTimeout(t);
   room.timers = [];
+  if (room.turnTimer) {
+    clearTimeout(room.turnTimer);
+    room.turnTimer = null;
+  }
 }
 
 function addTimer(room, fn, ms) {
   const t = setTimeout(fn, ms);
   room.timers.push(t);
+  return t;
 }
 
 function broadcast(room) {
@@ -172,7 +178,7 @@ function scheduleHumanBidTimeout(room) {
         broadcast(room);
       }
     }
-  }, 30000);
+  }, 60000);
 }
 
 function scheduleBotBids(room) {
@@ -287,18 +293,27 @@ function scheduleBotTurn(room) {
 }
 
 function scheduleHumanPlayTimeout(room) {
-  addTimer(room, () => {
+  if (room.turnTimer) clearTimeout(room.turnTimer);
+  const expectedTurn = room.turn;
+
+  room.turnTimer = setTimeout(() => {
     if (room.phase !== 'playing') return;
+    if (room.turn !== expectedTurn) return;
     const current = room.players[room.turn];
     if (!current || current.isBot) return;
     const legal = current.hand.filter(c => legalPlay(room, current, c));
     if (legal.length === 0) return;
     const card = legal[Math.floor(Math.random() * legal.length)];
     playCard(room, current, card);
-  }, 30000);
+  }, 60000);
 }
 
 function playCard(room, player, card) {
+  if (room.turnTimer) {
+    clearTimeout(room.turnTimer);
+    room.turnTimer = null;
+  }
+
   const idx = player.hand.findIndex(c => c.id === card.id);
   if (idx === -1) return;
   player.hand.splice(idx, 1);
@@ -440,6 +455,7 @@ wss.on('connection', (ws) => {
       const val = Number(data.value);
       if (isNaN(val) || val < 0 || val > 7) return;
       player.bid = val;
+      clearTimers(room);
 
       if (room.players.every(p => p.bid !== null)) {
         room.bids = room.players.map(p => p.bid);
@@ -447,8 +463,10 @@ wss.on('connection', (ws) => {
         room.turn = (room.dealer + 1) % 4;
         broadcast(room);
         scheduleBotTurn(room);
+        scheduleHumanPlayTimeout(room);
       } else {
         broadcast(room);
+        scheduleHumanBidTimeout(room);
       }
       return;
     }

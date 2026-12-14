@@ -236,6 +236,10 @@ function connect() {
       document.getElementById('joinPanel').classList.add('hidden');
       document.getElementById('gamePanel').classList.remove('hidden');
       render();
+    } else if (msg.type === 'left') {
+      localStorage.removeItem('tyva_code');
+      localStorage.removeItem('tyva_name');
+      location.reload();
     } else if (msg.type === 'error') {
       document.getElementById('joinMsg').textContent = msg.message;
       document.getElementById('msg').textContent = msg.message;
@@ -310,10 +314,12 @@ function render() {
   }
 
   const codeRow = document.getElementById('codeRow');
-  const canEnd = mySeat === s.ownerSeat || s.seats.length <= 1;
-  const endBtn = canEnd
-    ? ` <button class="btn small danger" onclick="endGame()">Завершить</button>`
-    : '';
+  let endBtn = '';
+  if (s.phase === 'waiting') {
+    endBtn = ` <button class="btn small danger" onclick="leaveRoom()">Выйти</button>`;
+  } else if (mySeat === s.ownerSeat || s.seats.length <= 1) {
+    endBtn = ` <button class="btn small danger" onclick="endGame()">Завершить</button>`;
+  }
   codeRow.innerHTML = `Комната: <b>${s.code}</b>
     <button class="btn small" onclick="copyCode('${s.code}')">Скопировать</button>${endBtn}`;
 
@@ -464,6 +470,13 @@ function copyCode(code) {
     });
   } else {
     prompt('Скопируйте код комнаты:', code);
+  }
+}
+
+function leaveRoom() {
+  if (!ws) return;
+  if (confirm('Выйти из комнаты?')) {
+    ws.send(JSON.stringify({ type: 'leave' }));
   }
 }
 

@@ -4,11 +4,11 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 
 const server = http.createServer((req, res) => {
-  const file = path.join(__dirname, 'index.html');
+  const file = path.join(__dirname, 'game.html');
   fs.readFile(file, (err, data) => {
     if (err) {
       res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Ошибка загрузки index.html');
+      res.end('Ошибка загрузки game.html');
       return;
     }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -80,8 +80,20 @@ function makeRoom(code) {
     leadSuit: null,
     bids: [null, null, null, null],
     trickCounts: [0, 0, 0, 0],
-    lastTrickWinner: null
+    lastTrickWinner: null,
+    timers: []
   };
+}
+
+function clearTimers(room) {
+  if (!room.timers) return;
+  for (const t of room.timers) clearTimeout(t);
+  room.timers = [];
+}
+
+function addTimer(room, fn, ms) {
+  const t = setTimeout(fn, ms);
+  room.timers.push(t);
 }
 
 function broadcast(room) {
@@ -116,6 +128,7 @@ function broadcast(room) {
 }
 
 function startRound(room) {
+  clearTimers(room);
   const deck = shuffle(buildDeck());
   room.players.forEach((p, i) => {
     p.hand = deck.slice(i * 7, i * 7 + 7);
@@ -131,12 +144,38 @@ function startRound(room) {
   room.turn = (room.dealer + 1) % 4;
   broadcast(room);
   scheduleBotBids(room);
+  scheduleHumanBidTimeout(room);
+}
+
+function scheduleHumanBidTimeout(room) {
+  addTimer(room, () => {
+    if (room.phase !== 'bidding') return;
+    let changed = false;
+    for (const p of room.players) {
+      if (!p.isBot && p.bid === null) {
+        p.bid = 0;
+        changed = true;
+      }
+    }
+    if (changed) {
+      if (room.players.every(pl => pl.bid !== null)) {
+        room.bids = room.players.map(pl => pl.bid);
+        room.phase = 'playing';
+        room.turn = (room.dealer + 1) % 4;
+        broadcast(room);
+        scheduleBotTurn(room);
+        scheduleHumanPlayTimeout(room);
+      } else {
+        broadcast(room);
+      }
+    }
+  }, 30000);
 }
 
 function scheduleBotBids(room) {
   room.players.forEach((p, i) => {
     if (p.isBot) {
-      setTimeout(() => {
+      addTimer(room, () => {
         if (room.phase !== 'bidding') return;
         if (p.bid !== null) return;
         p.bid = estimateBid(p.hand);
@@ -146,6 +185,7 @@ function scheduleBotBids(room) {
           room.turn = (room.dealer + 1) % 4;
           broadcast(room);
           scheduleBotTurn(room);
+          scheduleHumanPlayTimeout(room);
         } else {
           broadcast(room);
         }
@@ -229,15 +269,30 @@ function botChooseCard(room, player) {
 function scheduleBotTurn(room) {
   if (room.phase !== 'playing') return;
   const p = room.players[room.turn];
-  if (!p || !p.isBot) return;
+  if (!p || !p.isBot) {
+    scheduleHumanPlayTimeout(room);
+    return;
+  }
 
-  setTimeout(() => {
+  addTimer(room, () => {
     if (room.phase !== 'playing') return;
     const current = room.players[room.turn];
     if (!current || !current.isBot) return;
     const card = botChooseCard(room, current);
     if (card) playCard(room, current, card);
   }, 700);
+}
+
+function scheduleHumanPlayTimeout(room) {
+  addTimer(room, () => {
+    if (room.phase !== 'playing') return;
+    const current = room.players[room.turn];
+    if (!current || current.isBot) return;
+    const legal = current.hand.filter(c => legalPlay(room, current, c));
+    if (legal.length === 0) return;
+    const card = legal[Math.floor(Math.random() * legal.length)];
+    playCard(room, current, card);
+  }, 30000);
 }
 
 function playCard(room, player, card) {
@@ -261,7 +316,7 @@ function playCard(room, player, card) {
     room.trick = [];
     room.leadSuit = null;
 
-    setTimeout(() => {
+    addTimer(room, () => {
       if (room.phase !== 'playing') return;
       if (room.players.every(p => p.hand.length === 0)) {
         scoreRound(room);
@@ -278,6 +333,7 @@ function playCard(room, player, card) {
 }
 
 function scoreRound(room) {
+  clearTimers(room);
   for (let i = 0; i < 4; i++) {
     const p = room.players[i];
     const bid = p.bid;
@@ -309,6 +365,17 @@ wss.on('connection', (ws) => {
 
       if (!rooms.has(code)) rooms.set(code, makeRoom(code));
       room = rooms.get(code);
+
+      const existing = room.players.find(
+        p => !p.isBot && p.name === (data.name || '').slice(0, 14)
+      );
+      if (existing) {
+        existing.ws = ws;
+        existing.connected = true;
+        player = existing;
+        broadcast(room);
+        return;
+      }
 
       if (room.players.length >= 4) {
         ws.send(JSON.stringify({ type: 'error', message: 'Комната заполнена' }));

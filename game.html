@@ -133,6 +133,27 @@
   .final-card p { font-size: 15px; margin-bottom: 10px; }
   .final-card .winner { font-size: 18px; font-weight: bold; color: #7dd3a0; }
 
+  .chat-wrap {
+    width: 100%; max-width: 420px; margin-top: 10px;
+    background: rgba(0,0,0,0.35); border-radius: 10px; padding: 8px;
+  }
+  .chat-log {
+    max-height: 110px; overflow-y: auto; font-size: 13px; margin-bottom: 6px;
+    line-height: 1.35;
+  }
+  .chat-log .m { margin-bottom: 3px; word-break: break-word; }
+  .chat-log .m b { color: #c9a227; }
+  .chat-input {
+    display: flex; gap: 6px;
+  }
+  .chat-input input {
+    flex: 1; width: auto; text-align: left; padding: 8px; font-size: 14px;
+  }
+  .chat-input button {
+    background: #2e8b57; color: #fff; border: none; padding: 8px 12px;
+    border-radius: 8px; font-size: 14px; cursor: pointer;
+  }
+
   .hidden { display: none !important; }
 </style>
 </head>
@@ -179,6 +200,15 @@
   <div class="bids" id="bids"></div>
   <div class="msg" id="msg"></div>
   <div id="nextArea"></div>
+
+  <div class="chat-wrap">
+    <div class="chat-log" id="chatLog"></div>
+    <div class="chat-input">
+      <input id="chatInput" placeholder="Написать..." maxlength="200"
+        onkeydown="if(event.key==='Enter') sendChat()">
+      <button onclick="sendChat()">Отправить</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -458,6 +488,37 @@ function render() {
     };
     document.getElementById('nextArea').appendChild(restart);
   }
+
+  renderChat(s.chat || []);
+}
+
+function renderChat(chat) {
+  const log = document.getElementById('chatLog');
+  if (!log) return;
+  const wasAtBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+  log.innerHTML = '';
+  chat.forEach(m => {
+    const div = document.createElement('div');
+    div.className = 'm';
+    div.innerHTML = `<b>${escapeHtml(m.name)}:</b> ${escapeHtml(m.text)}`;
+    log.appendChild(div);
+  });
+  if (wasAtBottom) log.scrollTop = log.scrollHeight;
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+}
+
+function sendChat() {
+  const inp = document.getElementById('chatInput');
+  const text = inp.value.trim();
+  if (!text || !ws) return;
+  ws.send(JSON.stringify({ type: 'chat', text }));
+  inp.value = '';
 }
 
 function copyCode(code) {

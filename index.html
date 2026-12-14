@@ -11,269 +11,254 @@
     background: radial-gradient(circle at center, #1a2a4a 0%, #0a1226 100%);
     color: #fff;
     min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    padding: 8px;
-    overflow-x: hidden;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 8px; overflow-x: hidden;
   }
   h1 { font-size: 22px; margin: 4px 0; letter-spacing: 1px; }
+  .panel {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    margin-top: 20px;
+  }
+  input {
+    padding: 10px; border-radius: 8px; border: none; font-size: 16px;
+    width: 240px; text-align: center;
+  }
+  .btn {
+    background: #2e8b57; color: #fff; border: none;
+    padding: 10px 18px; border-radius: 8px; font-size: 16px; cursor: pointer;
+  }
   .scoreboard {
     display: flex; gap: 16px; font-size: 14px;
     background: rgba(0,0,0,0.35); padding: 6px 14px; border-radius: 20px; margin-bottom: 6px;
   }
-  .scoreboard .teamA { color: #7dd3a0; }
-  .scoreboard .teamB { color: #f0a5a5; }
+  .teamA { color: #7dd3a0; }
+  .teamB { color: #f0a5a5; }
   .round { font-size: 13px; opacity: 0.8; margin-bottom: 4px; }
-
   .table-wrap {
-    position: relative;
-    width: 100%;
-    max-width: 420px;
-    height: 420px;
-    margin: 0 auto;
+    position: relative; width: 100%; max-width: 420px; height: 420px; margin: 0 auto;
   }
   .table {
-    position: absolute;
-    top: 50%; left: 50%;
-    transform: translate(-50%, -50%);
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
     width: 280px; height: 280px;
     background: radial-gradient(circle, #1e3a6e 0%, #12264a 100%);
-    border: 5px solid #c9a227;
-    border-radius: 50%;
+    border: 5px solid #c9a227; border-radius: 50%;
     box-shadow: 0 0 30px rgba(0,0,0,0.6), inset 0 0 30px rgba(0,0,0,0.4);
   }
   .trick {
-    position: absolute;
-    top: 50%; left: 50%;
-    transform: translate(-50%, -50%);
-    display: flex; gap: 4px; flex-wrap: wrap;
-    justify-content: center; align-items: center;
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; align-items: center;
     width: 200px;
   }
-
   .seat {
-    position: absolute;
-    display: flex; flex-direction: column; align-items: center;
-    gap: 3px;
+    position: absolute; display: flex; flex-direction: column; align-items: center; gap: 3px;
   }
-  .seat .name { font-size: 12px; opacity: 0.95; background: rgba(0,0,0,0.45); padding: 2px 8px; border-radius: 10px; }
+  .seat .name { font-size: 12px; background: rgba(0,0,0,0.45); padding: 2px 8px; border-radius: 10px; }
   .seat .badge {
     font-size: 12px; font-weight: bold;
-    background: rgba(201,162,39,0.25);
-    border: 1px solid #c9a227;
-    padding: 2px 8px; border-radius: 10px;
-    min-height: 18px;
+    background: rgba(201,162,39,0.25); border: 1px solid #c9a227;
+    padding: 2px 8px; border-radius: 10px; min-height: 18px;
   }
-  .seat .badge .taken { color: #7dd3a0; }
   .seat.top { top: 0; left: 50%; transform: translateX(-50%); }
   .seat.left { left: 0; top: 50%; transform: translateY(-50%); }
   .seat.right { right: 0; top: 50%; transform: translateY(-50%); }
-
   .mybadge {
     font-size: 13px; font-weight: bold;
-    background: rgba(201,162,39,0.25);
-    border: 1px solid #c9a227;
-    padding: 3px 12px; border-radius: 12px;
-    margin-top: 4px;
-    text-align: center;
+    background: rgba(201,162,39,0.25); border: 1px solid #c9a227;
+    padding: 3px 12px; border-radius: 12px; margin-top: 4px; text-align: center;
   }
-  .mybadge .taken { color: #7dd3a0; }
-
   .card-backs { display: flex; }
   .card-backs .card-back { margin-left: -14px; }
   .card-backs .card-back:first-child { margin-left: 0; }
   .card-back {
     width: 26px; height: 38px;
     background: repeating-linear-gradient(45deg, #2e5c9e, #2e5c9e 4px, #1e3f73 4px, #1e3f73 8px);
-    border-radius: 5px;
-    border: 2px solid #fff;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+    border-radius: 5px; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.5);
   }
-
   .hand { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
   .card {
-    background: #fff; color: #111;
-    border-radius: 8px;
+    background: #fff; color: #111; border-radius: 8px;
     width: 44px; height: 62px;
     display: flex; align-items: center; justify-content: center;
-    font-weight: bold; font-size: 17px;
-    box-shadow: 0 3px 8px rgba(0,0,0,0.5);
-    transition: transform 0.1s;
+    font-weight: bold; font-size: 17px; box-shadow: 0 3px 8px rgba(0,0,0,0.5);
   }
   .card.red { color: #c0392b; }
   .card.playable { cursor: pointer; }
   .card.playable:active { transform: scale(1.08); }
-
   .bids { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
   .bids button {
     background: #c9a227; color: #111; border: none;
-    padding: 10px 14px; border-radius: 8px;
-    font-weight: bold; font-size: 16px; cursor: pointer;
+    padding: 10px 14px; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer;
   }
-  .bids button:active { transform: scale(0.95); }
   .msg { margin-top: 8px; font-size: 14px; text-align: center; min-height: 20px; }
-  .btn {
-    background: #2e8b57; color: #fff; border: none;
-    padding: 10px 18px; border-radius: 8px; font-size: 15px; margin-top: 8px; cursor: pointer;
-  }
-
   table.results {
     margin-top: 8px; border-collapse: collapse; font-size: 13px;
     background: rgba(0,0,0,0.35); border-radius: 8px; overflow: hidden;
   }
-  table.results th, table.results td {
-    padding: 4px 10px; text-align: center; border-bottom: 1px solid rgba(255,255,255,0.1);
-  }
+  table.results th, table.results td { padding: 4px 10px; text-align: center; border-bottom: 1px solid rgba(255,255,255,0.1); }
   table.results th { background: rgba(201,162,39,0.25); }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
 <h1>Тыва Покер♠️</h1>
-<div class="scoreboard">
-  <span class="teamA">Вы и Бот 2: <b id="scoreA">0</b></span>
-  <span class="teamB">Бот 1 и Бот 3: <b id="scoreB">0</b></span>
-</div>
-<div class="round" id="roundInfo">Раунд 1 из 7</div>
 
-<div class="table-wrap">
-  <div class="table"></div>
-  <div class="seat top" id="seat2">
-    <div class="name">Бот 2 (партнёр)</div>
-    <div class="badge" id="badge2"></div>
-    <div class="card-backs" id="backs2"></div>
-  </div>
-  <div class="seat left" id="seat1">
-    <div class="name">Бот 1</div>
-    <div class="badge" id="badge1"></div>
-    <div class="card-backs" id="backs1"></div>
-  </div>
-  <div class="seat right" id="seat3">
-    <div class="name">Бот 3</div>
-    <div class="badge" id="badge3"></div>
-    <div class="card-backs" id="backs3"></div>
-  </div>
-  <div class="trick" id="trick"></div>
+<div class="panel" id="joinPanel">
+  <input id="nameInput" placeholder="Ваше имя" maxlength="14">
+  <input id="codeInput" placeholder="Код комнаты" maxlength="8">
+  <button class="btn" onclick="joinGame()">Войти в комнату</button>
+  <div class="msg" id="joinMsg"></div>
 </div>
 
-<div class="mybadge" id="mybadge"></div>
-<div class="hand" id="hand"></div>
-<div class="bids" id="bids"></div>
-<div class="msg" id="msg">Выберите заказ взяток (0–7)</div>
-<div id="nextArea"></div>
+<div id="gamePanel" class="hidden" style="width:100%; display:flex; flex-direction:column; align-items:center;">
+  <div class="scoreboard">
+    <span class="teamA">Команда А: <b id="scoreA">0</b></span>
+    <span class="teamB">Команда Б: <b id="scoreB">0</b></span>
+  </div>
+  <div class="round" id="roundInfo">Ожидание игроков...</div>
+
+  <div class="table-wrap">
+    <div class="table"></div>
+    <div class="seat top" id="seat2">
+      <div class="name" id="name2">—</div>
+      <div class="badge" id="badge2"></div>
+      <div class="card-backs" id="backs2"></div>
+    </div>
+    <div class="seat left" id="seat1">
+      <div class="name" id="name1">—</div>
+      <div class="badge" id="badge1"></div>
+      <div class="card-backs" id="backs1"></div>
+    </div>
+    <div class="seat right" id="seat3">
+      <div class="name" id="name3">—</div>
+      <div class="badge" id="badge3"></div>
+      <div class="card-backs" id="backs3"></div>
+    </div>
+    <div class="trick" id="trick"></div>
+  </div>
+
+  <div class="mybadge" id="mybadge"></div>
+  <div class="hand" id="hand"></div>
+  <div class="bids" id="bids"></div>
+  <div class="msg" id="msg"></div>
+  <div id="nextArea"></div>
+</div>
 
 <script>
-const SUITS = [
-  { key: 'S', sym: '♠', red: false },
-  { key: 'C', sym: '♣', red: false },
-  { key: 'D', sym: '♦', red: true },
-  { key: 'H', sym: '♥', red: true }
-];
-const RANKS = ['6','7','8','9','10','J','Q','K','A'];
-const REMOVED = new Set(['6H','7H','8H','6D','7D','8D','7C','8C']);
+let ws = null;
+let myName = '';
+let myCode = '';
+let mySeat = -1;
+let state = null;
 
-function buildDeck() {
-  const d = [];
-  for (const s of SUITS) for (const r of RANKS) {
-    const id = r + s.key;
-    if (!REMOVED.has(id)) d.push({ rank: r, suit: s.sym, key: s.key, red: s.red, id });
+function joinGame() {
+  myName = document.getElementById('nameInput').value.trim() || 'Игрок';
+  myCode = document.getElementById('codeInput').value.trim().toUpperCase();
+  if (!myCode) {
+    document.getElementById('joinMsg').textContent = 'Введите код комнаты';
+    return;
   }
-  return d;
-}
-function shuffle(a) {
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-function cardValue(c) {
-  if (c.key === 'S' && c.rank === '6') return 1000;
-  if (c.key === 'C' && c.rank === '6') return 900;
-  const rv = RANKS.indexOf(c.rank);
-  if (c.key === 'S') return 500 + rv;
-  return rv;
+
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
+  };
+
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'state') {
+      state = msg;
+      mySeat = msg.mySeat;
+      document.getElementById('joinPanel').classList.add('hidden');
+      document.getElementById('gamePanel').classList.remove('hidden');
+      render();
+    } else if (msg.type === 'error') {
+      document.getElementById('joinMsg').textContent = msg.message;
+      document.getElementById('msg').textContent = msg.message;
+    }
+  };
 }
 
-let state = {
-  round: 1,
-  players: [null, null, null, null],
-  trick: [],
-  turn: 0,
-  bids: [null, null, null, null],
-  trickCounts: [0, 0, 0, 0],
-  scores: [0, 0, 0, 0],
-  phase: 'bidding',
-  leadSuit: null
-};
-
-function newDeal() {
-  const deck = shuffle(buildDeck());
-  state.players = [0,1,2,3].map(i => ({
-    seat: i,
-    hand: deck.slice(i * 7, i * 7 + 7),
-    name: i === 0 ? 'Вы' : 'Бот ' + i
-  }));
-  state.trick = [];
-  state.bids = [null, null, null, null];
-  state.trickCounts = [0, 0, 0, 0];
-  state.phase = 'bidding';
-  state.leadSuit = null;
-  const dealer = Math.floor(Math.random() * 4);
-  state.turn = (dealer + 1) % 4;
-  render();
+function seatPos(seat) {
+  const diff = (seat - mySeat + 4) % 4;
+  return ['bottom', 'left', 'top', 'right'][diff];
 }
 
 function render() {
-  document.getElementById('scoreA').textContent = state.scores[0] + state.scores[2];
-  document.getElementById('scoreB').textContent = state.scores[1] + state.scores[3];
-  document.getElementById('roundInfo').textContent = `Раунд ${state.round} из 7`;
+  const s = state;
+  if (!s) return;
+
+  document.getElementById('scoreA').textContent = s.scores[0] + s.scores[2];
+  document.getElementById('scoreB').textContent = s.scores[1] + s.scores[3];
+
+  if (s.phase === 'waiting') {
+    document.getElementById('roundInfo').textContent =
+      `Ожидание игроков... (${s.seats.length}/4) · Комната: ${s.code}`;
+  } else if (s.phase === 'game_over') {
+    const teamA = s.scores[0] + s.scores[2];
+    const teamB = s.scores[1] + s.scores[3];
+    document.getElementById('roundInfo').textContent =
+      `Игра окончена! Команда А: ${teamA} — Команда Б: ${teamB}. Победила ${teamA >= teamB ? 'Команда А' : 'Команда Б'}!`;
+  } else {
+    document.getElementById('roundInfo').textContent = `Раунд ${s.round} из 7 · Комната: ${s.code}`;
+  }
 
   document.getElementById('nextArea').innerHTML = '';
 
-  // Взятка
   const trickEl = document.getElementById('trick');
   trickEl.innerHTML = '';
-  state.trick.forEach(t => {
+  s.trick.forEach(t => {
     const d = document.createElement('div');
     d.className = 'card' + (t.card.red ? ' red' : '');
     d.textContent = t.card.rank + t.card.suit;
     trickEl.appendChild(d);
   });
 
-  // Бейджи ботов: заказ и взято
-  for (let i = 1; i <= 3; i++) {
-    const b = document.getElementById('badge' + i);
-    if (b) {
-      if (state.bids[i] === null) b.textContent = '';
-      else b.innerHTML = `заказ: ${state.bids[i]} · <span class="taken">взял: ${state.trickCounts[i]}</span>`;
+  for (let i = 0; i < 4; i++) {
+    if (i === mySeat) continue;
+    const elName = document.getElementById('name' + i);
+    const elBadge = document.getElementById('badge' + i);
+    const elBacks = document.getElementById('backs' + i);
+    if (!elName) continue;
+
+    elName.textContent = s.seats[i]?.name || '—';
+    const p = s.seats[i];
+    if (p && p.bid !== null) {
+      elBadge.innerHTML = `заказ: ${p.bid} · <span style="color:#7dd3a0">взял: ${p.tricks}</span>`;
+    } else {
+      elBadge.textContent = '';
     }
-    const backsEl = document.getElementById('backs' + i);
-    if (backsEl) {
-      backsEl.innerHTML = '';
-      const count = state.players[i].hand.length;
-      for (let k = 0; k < count; k++) {
+
+    elBacks.innerHTML = '';
+    if (p) {
+      for (let k = 0; k < p.cardsLeft; k++) {
         const cb = document.createElement('div');
         cb.className = 'card-back';
-        backsEl.appendChild(cb);
+        elBacks.appendChild(cb);
       }
     }
+
+    const seatEl = document.getElementById('seat' + i);
+    if (seatEl) seatEl.className = 'seat ' + seatPos(i);
   }
 
-  // Мой бейдж
+  const my = s.seats[mySeat];
   const myBadge = document.getElementById('mybadge');
-  if (state.bids[0] === null) myBadge.textContent = '';
-  else myBadge.innerHTML = `Вы · заказ: ${state.bids[0]} · <span class="taken">взяли: ${state.trickCounts[0]}</span>`;
+  if (my && my.bid !== null) {
+    myBadge.innerHTML = `${my.name} (вы) · заказ: ${my.bid} · <span style="color:#7dd3a0">взяли: ${my.tricks}</span>`;
+  } else {
+    myBadge.textContent = my ? my.name + ' (вы)' : '';
+  }
 
-  // Рука игрока
   const handEl = document.getElementById('hand');
   handEl.innerHTML = '';
-  state.players[0].hand.forEach((c, idx) => {
+  s.hand.forEach((c, idx) => {
     const d = document.createElement('div');
-    d.className = 'card' + (c.red ? ' red' : '') + (state.phase === 'playing' && state.turn === 0 ? ' playable' : '');
+    d.className = 'card' + (c.red ? ' red' : '') + (s.phase === 'playing' && s.turn === mySeat ? ' playable' : '');
     d.textContent = c.rank + c.suit;
-    if (state.phase === 'playing' && state.turn === 0) d.onclick = () => humanPlay(idx);
+    if (s.phase === 'playing' && s.turn === mySeat) {
+      d.onclick = () => ws.send(JSON.stringify({ type: 'play', cardId: c.id }));
+    }
     handEl.appendChild(d);
   });
 
@@ -281,185 +266,52 @@ function render() {
   bidsEl.innerHTML = '';
   const msgEl = document.getElementById('msg');
 
-  if (state.phase === 'bidding') {
-    msgEl.textContent = 'Выберите заказ взяток (0–7)';
-    for (let i = 0; i <= 7; i++) {
-      const b = document.createElement('button');
-      b.textContent = i;
-      b.onclick = () => {
-        state.bids[0] = i;
-        for (let s = 1; s < 4; s++) state.bids[s] = Math.floor(Math.random() * 3);
-        msgEl.textContent = 'Заказы: ' + state.bids.map((v, i) => (i === 0 ? 'Вы:' : 'Б' + i + ':') + v).join(' · ');
-        state.phase = 'playing';
-        render();
-        setTimeout(botTurn, 600);
-      };
-      bidsEl.appendChild(b);
-    }
-  } else if (state.phase === 'playing') {
-    msgEl.textContent = state.turn === 0 ? 'Ваш ход — нажмите на карту' : 'Ходит ' + state.players[state.turn].name + '...';
-  } else if (state.phase === 'scoring') {
-    showResults();
-  }
-}
-
-function showResults() {
-  const msgEl = document.getElementById('msg');
-  msgEl.textContent = 'Раунд окончен!';
-
-  const table = document.createElement('table');
-  table.className = 'results';
-  table.innerHTML = `
-    <tr><th>Игрок</th><th>Заказ</th><th>Взял</th><th>Очки</th></tr>
-  `;
-  for (let i = 0; i < 4; i++) {
-    const bid = state.bids[i];
-    const taken = state.trickCounts[i];
-    let pts;
-    if (bid === 0) pts = taken === 0 ? 5 : taken;
-    else if (taken === bid) pts = 10 * bid;
-    else if (taken > bid) pts = taken;
-    else pts = -10 * (bid - taken);
-
-    const name = i === 0 ? 'Вы' : 'Бот ' + i;
-    const row = document.createElement('tr');
-    row.innerHTML = `<td>${name}</td><td>${bid}</td><td>${taken}</td><td>${pts > 0 ? '+' : ''}${pts}</td>`;
-    table.appendChild(row);
-  }
-
-  const nextArea = document.getElementById('nextArea');
-  nextArea.appendChild(table);
-
-  const nextBtn = document.createElement('button');
-  nextBtn.className = 'btn';
-  nextBtn.textContent = state.round < 7 ? 'Следующий раунд' : 'Итоги игры';
-  nextBtn.onclick = () => {
-    if (state.round < 7) {
-      state.round++;
-      newDeal();
-    } else {
-      finishGame();
-    }
-  };
-  nextArea.appendChild(nextBtn);
-}
-
-function legalPlay(player, card) {
-  if (state.trick.length === 0) return true;
-
-  const lead = state.leadSuit;
-  const isSixSpadesLead = state.trick[0].card.key === 'S' && state.trick[0].card.rank === '6';
-
-  if (isSixSpadesLead) {
-    const sixClubs = player.hand.find(c => c.key === 'C' && c.rank === '6');
-    if (sixClubs) return card.key === 'C' && card.rank === '6';
-
-    const spades = player.hand.filter(c => c.key === 'S');
-    if (spades.length > 0) {
-      let best = spades[0];
-      for (const s of spades) if (cardValue(s) > cardValue(best)) best = s;
-      return card.id === best.id;
-    }
-    return true;
-  }
-
-  const hasLead = player.hand.some(c => c.key === lead);
-  if (hasLead) return card.key === lead;
-
-  const spades = player.hand.filter(c => c.key === 'S');
-  if (spades.length > 0) {
-    if (spades.length === 1 && spades[0].rank === '6') return true;
-    return card.key === 'S';
-  }
-  return true;
-}
-
-function botTurn() {
-  if (state.phase !== 'playing') return;
-  if (state.turn === 0) return;
-  const p = state.players[state.turn];
-  const legal = p.hand.filter(c => legalPlay(p, c));
-  const card = legal[Math.floor(Math.random() * legal.length)];
-  playCard(state.turn, card);
-}
-
-function humanPlay(idx) {
-  if (state.phase !== 'playing' || state.turn !== 0) return;
-  const p = state.players[0];
-  const card = p.hand[idx];
-  if (!legalPlay(p, card)) {
-    document.getElementById('msg').textContent = 'Нельзя: нужно следовать масти или козырю';
-    return;
-  }
-  playCard(0, card);
-}
-
-function playCard(seat, card) {
-  const p = state.players[seat];
-  const idx = p.hand.findIndex(c => c.id === card.id);
-  p.hand.splice(idx, 1);
-
-  if (state.trick.length === 0) state.leadSuit = card.key;
-  state.trick.push({ seat, card });
-  render();
-
-  if (state.trick.length === 4) {
-    let winner = state.trick[0];
-    for (let i = 1; i < 4; i++) {
-      if (cardValue(state.trick[i].card) > cardValue(winner.card)) winner = state.trick[i];
-    }
-    state.trickCounts[winner.seat]++;
-    state.turn = winner.seat;
-    state.trick = [];
-    state.leadSuit = null;
-    setTimeout(() => {
-      if (state.players.every(p => p.hand.length === 0)) {
-        scoreRound();
-      } else {
-        render();
-        setTimeout(botTurn, 600);
+  if (s.phase === 'bidding') {
+    if (my && my.bid === null) {
+      msgEl.textContent = 'Выберите заказ взяток (0–7)';
+      for (let i = 0; i <= 7; i++) {
+        const b = document.createElement('button');
+        b.textContent = i;
+        b.onclick = () => ws.send(JSON.stringify({ type: 'bid', value: i }));
+        bidsEl.appendChild(b);
       }
-    }, 800);
-  } else {
-    state.turn = (seat + 1) % 4;
-    render();
-    if (state.turn !== 0) setTimeout(botTurn, 600);
+    } else {
+      msgEl.textContent = 'Ожидание заказов других игроков...';
+    }
+  } else if (s.phase === 'playing') {
+    msgEl.textContent = s.turn === mySeat
+      ? 'Ваш ход — нажмите на карту'
+      : 'Ходит ' + (s.seats[s.turn]?.name || '...');
+  } else if (s.phase === 'scoring') {
+    msgEl.textContent = 'Раунд окончен!';
+
+    const table = document.createElement('table');
+    table.className = 'results';
+    table.innerHTML = `<tr><th>Игрок</th><th>Заказ</th><th>Взял</th><th>Очки</th></tr>`;
+    for (let i = 0; i < 4; i++) {
+      const p = s.seats[i];
+      if (!p) continue;
+      let pts = 0;
+      const bid = p.bid;
+      const taken = p.tricks;
+      if (bid === 0) pts = taken === 0 ? 5 : taken;
+      else if (taken === bid) pts = 10 * bid;
+      else if (taken > bid) pts = taken;
+      else pts = -10 * (bid - taken);
+
+      const row = document.createElement('tr');
+      row.innerHTML = `<td>${p.name}${i === mySeat ? ' (вы)' : ''}</td><td>${bid}</td><td>${taken}</td><td>${pts > 0 ? '+' : ''}${pts}</td>`;
+      table.appendChild(row);
+    }
+    document.getElementById('nextArea').appendChild(table);
+
+    const nextBtn = document.createElement('button');
+    nextBtn.className = 'btn';
+    nextBtn.textContent = s.round < 7 ? 'Следующий раунд' : 'Итоги игры';
+    nextBtn.onclick = () => ws.send(JSON.stringify({ type: 'nextRound' }));
+    document.getElementById('nextArea').appendChild(nextBtn);
   }
 }
-
-function scoreRound() {
-  for (let i = 0; i < 4; i++) {
-    const bid = state.bids[i];
-    const taken = state.trickCounts[i];
-    let pts = 0;
-    if (bid === 0) pts = taken === 0 ? 5 : taken;
-    else if (taken === bid) pts = 10 * bid;
-    else if (taken > bid) pts = taken;
-    else pts = -10 * (bid - taken);
-    state.scores[i] += pts;
-  }
-  state.phase = 'scoring';
-  render();
-}
-
-function finishGame() {
-  const teamA = state.scores[0] + state.scores[2];
-  const teamB = state.scores[1] + state.scores[3];
-  document.getElementById('msg').textContent =
-    `Игра окончена! Команда А: ${teamA} — Команда Б: ${teamB}. Победила ${teamA >= teamB ? 'Команда А (вы и Бот 2)' : 'Команда Б (Бот 1 и Бот 3)'}!`;
-  document.getElementById('nextArea').innerHTML = '';
-  const restart = document.createElement('button');
-  restart.className = 'btn';
-  restart.textContent = '🔄 Играть снова';
-  restart.onclick = () => {
-    state.round = 1;
-    state.scores = [0, 0, 0, 0];
-    newDeal();
-  };
-  document.getElementById('nextArea').appendChild(restart);
-}
-
-newDeal();
 </script>
 </body>
 </html>

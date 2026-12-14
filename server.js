@@ -50,7 +50,6 @@ function cardValue(c) {
   return rv;
 }
 
-// Оценка силы руки для заказа
 function estimateBid(hand) {
   let strength = 0;
   for (const c of hand) {
@@ -80,7 +79,8 @@ function makeRoom(code) {
     trick: [],
     leadSuit: null,
     bids: [null, null, null, null],
-    trickCounts: [0, 0, 0, 0]
+    trickCounts: [0, 0, 0, 0],
+    lastTrickWinner: null
   };
 }
 
@@ -126,6 +126,7 @@ function startRound(room) {
   room.leadSuit = null;
   room.bids = [null, null, null, null];
   room.trickCounts = [0, 0, 0, 0];
+  room.lastTrickWinner = null;
   room.phase = 'bidding';
   room.turn = (room.dealer + 1) % 4;
   broadcast(room);
@@ -204,7 +205,6 @@ function botChooseCard(room, player) {
   }
 
   if (room.trick.length === 0) {
-    // Ходим: выбираем старшую в длинной масти, избегая супер-козырей без нужды
     const nonTrump = legal.filter(c => !(c.key === 'S') && !(c.key === 'C' && c.rank === '6'));
     const pool = nonTrump.length > 0 ? nonTrump : legal;
     pool.sort((a, b) => cardValue(b) - cardValue(a));
@@ -212,19 +212,16 @@ function botChooseCard(room, player) {
   }
 
   if (isFollowingPartner && currentWinner && currentWinner.seat === partnerSeat) {
-    // Партнёр сейчас берёт — сбрасываем самую слабую
     legal.sort((a, b) => cardValue(a) - cardValue(b));
     return legal[0];
   }
 
-  // Пытаемся взять взятку: выбираем минимальную карту, которая бьёт текущую
   const winning = legal.filter(c => cardValue(c) > cardValue(currentWinner.card));
   if (winning.length > 0) {
     winning.sort((a, b) => cardValue(a) - cardValue(b));
     return winning[0];
   }
 
-  // Не можем взять — кладём самую слабую
   legal.sort((a, b) => cardValue(a) - cardValue(b));
   return legal[0];
 }
@@ -259,6 +256,7 @@ function playCard(room, player, card) {
     }
     room.players[winner.seat].tricks++;
     room.trickCounts[winner.seat]++;
+    room.lastTrickWinner = winner.seat;
     room.turn = winner.seat;
     room.trick = [];
     room.leadSuit = null;
@@ -332,7 +330,6 @@ wss.on('connection', (ws) => {
       };
       room.players.push(player);
 
-      // Добиваем ботов до 4 (если игрок один или с друзьями, но не хватает)
       const botsNeeded = 4 - room.players.length;
       if (botsNeeded > 0 && data.fillBots) {
         for (let i = 0; i < botsNeeded; i++) {
@@ -402,8 +399,9 @@ wss.on('connection', (ws) => {
     if (data.type === 'nextRound') {
       if (room.phase !== 'scoring') return;
       if (room.round < 7) {
-        const lastWinner = room.players.find(p => p.tricks > 0);
-        room.dealer = lastWinner ? lastWinner.seat : room.dealer;
+        if (room.lastTrickWinner !== null) {
+          room.dealer = room.lastTrickWinner;
+        }
         room.round++;
         startRound(room);
       } else {

@@ -1,377 +1,479 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Тыва Покер♠️</title>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: 'Segoe UI', Arial, sans-serif;
-    background: radial-gradient(circle at center, #1a2a4a 0%, #0a1226 100%);
-    color: #fff;
-    min-height: 100vh;
-    display: flex; flex-direction: column; align-items: center;
-    padding: 8px; overflow-x: hidden;
-  }
-  h1 { font-size: 22px; margin: 4px 0; letter-spacing: 1px; }
-  .panel {
-    display: flex; flex-direction: column; align-items: center; gap: 8px;
-    margin-top: 20px;
-  }
-  input {
-    padding: 10px; border-radius: 8px; border: none; font-size: 16px;
-    width: 240px; text-align: center;
-  }
-  .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-  .checkbox-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: #c9a227; }
-  .btn {
-    background: #2e8b57; color: #fff; border: none;
-    padding: 10px 18px; border-radius: 8px; font-size: 16px; cursor: pointer;
-  }
-  .scoreboard {
-    display: flex; gap: 16px; font-size: 14px;
-    background: rgba(0,0,0,0.35); padding: 6px 14px; border-radius: 20px; margin-bottom: 6px;
-  }
-  .teamA { color: #7dd3a0; }
-  .teamB { color: #f0a5a5; }
-  .round { font-size: 13px; opacity: 0.85; margin-bottom: 4px; text-align: center; }
-  .table-wrap { position: relative; width: 100%; max-width: 420px; height: 420px; margin: 0 auto; }
-  .table {
-    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    width: 280px; height: 280px;
-    background: radial-gradient(circle, #1e3a6e 0%, #12264a 100%);
-    border: 5px solid #c9a227; border-radius: 50%;
-    box-shadow: 0 0 30px rgba(0,0,0,0.6), inset 0 0 30px rgba(0,0,0,0.4);
-  }
-  .trick {
-    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: flex-end;
-    width: 250px;
-  }
-  .trick-card {
-    display: flex; flex-direction: column; align-items: center; gap: 3px;
-  }
-  .trick-card .who {
-    font-size: 11px; padding: 1px 6px; border-radius: 8px;
-    background: rgba(0,0,0,0.45);
-    white-space: nowrap;
-  }
-  .trick-card .who.partner { color: #7dd3a0; }
-  .trick-card .who.enemy { color: #f0a5a5; }
-  .trick-card .who.you { color: #c9a227; }
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { WebSocketServer } = require('ws');
 
-  .seat { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 3px; }
-  .seat .name { font-size: 12px; background: rgba(0,0,0,0.45); padding: 2px 8px; border-radius: 10px; }
-  .seat .badge {
-    font-size: 12px; font-weight: bold;
-    background: rgba(201,162,39,0.25); border: 1px solid #c9a227;
-    padding: 2px 8px; border-radius: 10px; min-height: 18px;
-  }
-  .seat.top { top: 0; left: 50%; transform: translateX(-50%); }
-  .seat.left { left: 0; top: 50%; transform: translateY(-50%); }
-  .seat.right { right: 0; top: 50%; transform: translateY(-50%); }
-  .mybadge {
-    font-size: 13px; font-weight: bold;
-    background: rgba(201,162,39,0.25); border: 1px solid #c9a227;
-    padding: 3px 12px; border-radius: 12px; margin-top: 4px; text-align: center;
-  }
-  .card-backs { display: flex; }
-  .card-backs .card-back { margin-left: -14px; }
-  .card-backs .card-back:first-child { margin-left: 0; }
-  .card-back {
-    width: 26px; height: 38px;
-    background: repeating-linear-gradient(45deg, #2e5c9e, #2e5c9e 4px, #1e3f73 4px, #1e3f73 8px);
-    border-radius: 5px; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.5);
-  }
-  .hand { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
-  .card {
-    background: #fff; color: #111; border-radius: 9px;
-    width: 46px; height: 66px;
-    position: relative; box-shadow: 0 3px 10px rgba(0,0,0,0.55);
-    display: flex; align-items: center; justify-content: center;
-    font-weight: bold; user-select: none; transition: transform 0.1s; overflow: hidden;
-  }
-  .card.red { color: #c0392b; }
-  .card .corner {
-    position: absolute; top: 3px; left: 4px;
-    display: flex; flex-direction: column; align-items: center;
-    line-height: 1; font-size: 13px;
-  }
-  .card .corner .suit { font-size: 11px; margin-top: -1px; }
-  .card .center-suit { font-size: 30px; opacity: 0.95; }
-  .card.playable { cursor: pointer; }
-  .card.playable:active { transform: scale(1.1); }
-  .trick .card { width: 42px; height: 60px; }
-  .trick .card .corner { font-size: 12px; }
-  .trick .card .center-suit { font-size: 26px; }
+const server = http.createServer((req, res) => {
+  const file = path.join(__dirname, 'index.html');
+  fs.readFile(file, (err, data) => {
+    if (err) {
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Ошибка загрузки index.html');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(data);
+  });
+});
 
-  .bids { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
-  .bids button {
-    background: #c9a227; color: #111; border: none;
-    padding: 10px 14px; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer;
+const wss = new WebSocketServer({ server });
+
+const SUITS = [
+  { key: 'S', sym: '♠', red: false },
+  { key: 'C', sym: '♣', red: false },
+  { key: 'D', sym: '♦', red: true },
+  { key: 'H', sym: '♥', red: true }
+];
+const RANKS = ['6','7','8','9','10','J','Q','K','A'];
+const REMOVED = new Set(['6H','7H','8H','6D','7D','8D','7C','8C']);
+
+function buildDeck() {
+  const d = [];
+  for (const s of SUITS) for (const r of RANKS) {
+    const id = r + s.key;
+    if (!REMOVED.has(id)) d.push({ rank: r, suit: s.sym, key: s.key, red: s.red, id });
   }
-  .msg { margin-top: 8px; font-size: 14px; text-align: center; min-height: 20px; }
-  table.results {
-    margin-top: 8px; border-collapse: collapse; font-size: 13px;
-    background: rgba(0,0,0,0.35); border-radius: 8px; overflow: hidden;
+  return d;
+}
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
   }
-  table.results th, table.results td { padding: 4px 10px; text-align: center; border-bottom: 1px solid rgba(255,255,255,0.1); }
-  table.results th { background: rgba(201,162,39,0.25); }
-  .hidden { display: none !important; }
-</style>
-</head>
-<body>
-<h1>Тыва Покер♠️</h1>
+  return a;
+}
+function cardValue(c) {
+  if (c.key === 'S' && c.rank === '6') return 1000;
+  if (c.key === 'C' && c.rank === '6') return 900;
+  const rv = RANKS.indexOf(c.rank);
+  if (c.key === 'S') return 500 + rv;
+  return rv;
+}
 
-<div class="panel" id="joinPanel">
-  <input id="nameInput" placeholder="Ваше имя" maxlength="14">
-  <input id="codeInput" placeholder="Код комнаты" maxlength="8">
-  <label class="checkbox-row">
-    <input type="checkbox" id="fillBots" checked>
-    Заполнить свободные места ботами
-  </label>
-  <button class="btn" onclick="joinGame()">Войти в комнату</button>
-  <div class="msg" id="joinMsg"></div>
-</div>
+function estimateBid(hand) {
+  let strength = 0;
+  for (const c of hand) {
+    if (c.key === 'S' && c.rank === '6') strength += 3.0;
+    else if (c.key === 'C' && c.rank === '6') strength += 2.5;
+    else if (c.key === 'S') strength += 1.2 + RANKS.indexOf(c.rank) * 0.15;
+    else if (c.rank === 'A') strength += 0.9;
+    else if (c.rank === 'K') strength += 0.5;
+  }
+  let bid = Math.round(strength);
+  if (bid < 0) bid = 0;
+  if (bid > 7) bid = 7;
+  return bid;
+}
 
-<div id="gamePanel" class="hidden" style="width:100%; display:flex; flex-direction:column; align-items:center;">
-  <div class="scoreboard">
-    <span class="teamA">Команда А: <b id="scoreA">0</b></span>
-    <span class="teamB">Команда Б: <b id="scoreB">0</b></span>
-  </div>
-  <div class="round" id="roundInfo">Ожидание игроков...</div>
+const rooms = new Map();
 
-  <div class="table-wrap">
-    <div class="table"></div>
-    <div class="seat top" id="seat2">
-      <div class="name" id="name2">—</div>
-      <div class="badge" id="badge2"></div>
-      <div class="card-backs" id="backs2"></div>
-    </div>
-    <div class="seat left" id="seat1">
-      <div class="name" id="name1">—</div>
-      <div class="badge" id="badge1"></div>
-      <div class="card-backs" id="backs1"></div>
-    </div>
-    <div class="seat right" id="seat3">
-      <div class="name" id="name3">—</div>
-      <div class="badge" id="badge3"></div>
-      <div class="card-backs" id="backs3"></div>
-    </div>
-    <div class="trick" id="trick"></div>
-  </div>
+function makeRoom(code) {
+  return {
+    code,
+    players: [],
+    phase: 'waiting',
+    round: 1,
+    scores: [0, 0, 0, 0],
+    dealer: 0,
+    turn: 0,
+    trick: [],
+    leadSuit: null,
+    bids: [null, null, null, null],
+    trickCounts: [0, 0, 0, 0],
+    lastTrickWinner: null,
+    timers: []
+  };
+}
 
-  <div class="mybadge" id="mybadge"></div>
-  <div class="hand" id="hand"></div>
-  <div class="bids" id="bids"></div>
-  <div class="msg" id="msg"></div>
-  <div id="nextArea"></div>
-</div>
+function clearTimers(room) {
+  if (!room.timers) return;
+  for (const t of room.timers) clearTimeout(t);
+  room.timers = [];
+}
 
-<script>
-let ws = null;
-let myName = '';
-let myCode = '';
-let mySeat = -1;
-let state = null;
+function addTimer(room, fn, ms) {
+  const t = setTimeout(fn, ms);
+  room.timers.push(t);
+}
 
-function joinGame() {
-  myName = document.getElementById('nameInput').value.trim() || 'Игрок';
-  myCode = document.getElementById('codeInput').value.trim().toUpperCase();
-  if (!myCode) {
-    document.getElementById('joinMsg').textContent = 'Введите код комнаты';
+function broadcast(room) {
+  for (const p of room.players) {
+    if (p.ws && p.ws.readyState === 1) {
+      p.ws.send(JSON.stringify({
+        type: 'state',
+        phase: room.phase,
+        round: room.round,
+        code: room.code,
+        turn: room.turn,
+        dealer: room.dealer,
+        trick: room.trick,
+        leadSuit: room.leadSuit,
+        bids: room.phase === 'bidding' ? [null, null, null, null] : room.bids,
+        trickCounts: room.trickCounts,
+        scores: room.scores,
+        seats: room.players.map(pl => ({
+          seat: pl.seat,
+          name: pl.name,
+          isBot: !!pl.isBot,
+          connected: pl.connected,
+          bid: pl.bid,
+          tricks: pl.tricks,
+          cardsLeft: pl.hand.length
+        })),
+        hand: p.hand,
+        mySeat: p.seat
+      }));
+    }
+  }
+}
+
+function startRound(room) {
+  clearTimers(room);
+  const deck = shuffle(buildDeck());
+  room.players.forEach((p, i) => {
+    p.hand = deck.slice(i * 7, i * 7 + 7);
+    p.bid = null;
+    p.tricks = 0;
+  });
+  room.trick = [];
+  room.leadSuit = null;
+  room.bids = [null, null, null, null];
+  room.trickCounts = [0, 0, 0, 0];
+  room.lastTrickWinner = null;
+  room.phase = 'bidding';
+  room.turn = (room.dealer + 1) % 4;
+  broadcast(room);
+  scheduleBotBids(room);
+  scheduleHumanBidTimeout(room);
+}
+
+function scheduleHumanBidTimeout(room) {
+  addTimer(room, () => {
+    if (room.phase !== 'bidding') return;
+    let changed = false;
+    for (const p of room.players) {
+      if (!p.isBot && p.bid === null) {
+        p.bid = 0;
+        changed = true;
+      }
+    }
+    if (changed) {
+      if (room.players.every(pl => pl.bid !== null)) {
+        room.bids = room.players.map(pl => pl.bid);
+        room.phase = 'playing';
+        room.turn = (room.dealer + 1) % 4;
+        broadcast(room);
+        scheduleBotTurn(room);
+        scheduleHumanPlayTimeout(room);
+      } else {
+        broadcast(room);
+      }
+    }
+  }, 30000);
+}
+
+function scheduleBotBids(room) {
+  room.players.forEach((p, i) => {
+    if (p.isBot) {
+      addTimer(room, () => {
+        if (room.phase !== 'bidding') return;
+        if (p.bid !== null) return;
+        p.bid = estimateBid(p.hand);
+        if (room.players.every(pl => pl.bid !== null)) {
+          room.bids = room.players.map(pl => pl.bid);
+          room.phase = 'playing';
+          room.turn = (room.dealer + 1) % 4;
+          broadcast(room);
+          scheduleBotTurn(room);
+          scheduleHumanPlayTimeout(room);
+        } else {
+          broadcast(room);
+        }
+      }, 400 + i * 250);
+    }
+  });
+}
+
+function legalPlay(room, player, card) {
+  if (room.trick.length === 0) return true;
+
+  const lead = room.leadSuit;
+  const first = room.trick[0].card;
+  const isSixSpadesLead = first.key === 'S' && first.rank === '6';
+
+  if (isSixSpadesLead) {
+    const sixClubs = player.hand.find(c => c.key === 'C' && c.rank === '6');
+    if (sixClubs) return card.key === 'C' && card.rank === '6';
+
+    const spades = player.hand.filter(c => c.key === 'S');
+    if (spades.length > 0) {
+      let best = spades[0];
+      for (const s of spades) if (cardValue(s) > cardValue(best)) best = s;
+      return card.id === best.id;
+    }
+    return true;
+  }
+
+  const hasLead = player.hand.some(c => c.key === lead);
+  if (hasLead) return card.key === lead;
+
+  const spades = player.hand.filter(c => c.key === 'S');
+  if (spades.length > 0) {
+    if (spades.length === 1 && spades[0].rank === '6') return true;
+    return card.key === 'S';
+  }
+  return true;
+}
+
+function botChooseCard(room, player) {
+  const legal = player.hand.filter(c => legalPlay(room, player, c));
+  if (legal.length === 0) return null;
+  if (legal.length === 1) return legal[0];
+
+  const partnerSeat = (player.seat + 2) % 4;
+  const leadSeat = room.trick.length > 0 ? room.trick[0].seat : null;
+  const isFollowingPartner = room.trick.length > 0 && leadSeat === partnerSeat;
+
+  let currentWinner = null;
+  if (room.trick.length > 0) {
+    currentWinner = room.trick[0];
+    for (let i = 1; i < room.trick.length; i++) {
+      if (cardValue(room.trick[i].card) > cardValue(currentWinner.card)) {
+        currentWinner = room.trick[i];
+      }
+    }
+  }
+
+  if (room.trick.length === 0) {
+    const nonTrump = legal.filter(c => !(c.key === 'S') && !(c.key === 'C' && c.rank === '6'));
+    const pool = nonTrump.length > 0 ? nonTrump : legal;
+    pool.sort((a, b) => cardValue(b) - cardValue(a));
+    return pool[0];
+  }
+
+  if (isFollowingPartner && currentWinner && currentWinner.seat === partnerSeat) {
+    legal.sort((a, b) => cardValue(a) - cardValue(b));
+    return legal[0];
+  }
+
+  const winning = legal.filter(c => cardValue(c) > cardValue(currentWinner.card));
+  if (winning.length > 0) {
+    winning.sort((a, b) => cardValue(a) - cardValue(b));
+    return winning[0];
+  }
+
+  legal.sort((a, b) => cardValue(a) - cardValue(b));
+  return legal[0];
+}
+
+function scheduleBotTurn(room) {
+  if (room.phase !== 'playing') return;
+  const p = room.players[room.turn];
+  if (!p || !p.isBot) {
+    scheduleHumanPlayTimeout(room);
     return;
   }
 
-  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  addTimer(room, () => {
+    if (room.phase !== 'playing') return;
+    const current = room.players[room.turn];
+    if (!current || !current.isBot) return;
+    const card = botChooseCard(room, current);
+    if (card) playCard(room, current, card);
+  }, 700);
+}
 
-  ws.onopen = () => {
-    const fillBots = document.getElementById('fillBots').checked;
-    ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode, fillBots }));
-  };
+function scheduleHumanPlayTimeout(room) {
+  addTimer(room, () => {
+    if (room.phase !== 'playing') return;
+    const current = room.players[room.turn];
+    if (!current || current.isBot) return;
+    const legal = current.hand.filter(c => legalPlay(room, current, c));
+    if (legal.length === 0) return;
+    const card = legal[Math.floor(Math.random() * legal.length)];
+    playCard(room, current, card);
+  }, 30000);
+}
 
-  ws.onmessage = (e) => {
-    const msg = JSON.parse(e.data);
-    if (msg.type === 'state') {
-      state = msg;
-      mySeat = msg.mySeat;
-      document.getElementById('joinPanel').classList.add('hidden');
-      document.getElementById('gamePanel').classList.remove('hidden');
-      render();
-    } else if (msg.type === 'error') {
-      document.getElementById('joinMsg').textContent = msg.message;
-      document.getElementById('msg').textContent = msg.message;
+function playCard(room, player, card) {
+  const idx = player.hand.findIndex(c => c.id === card.id);
+  if (idx === -1) return;
+  player.hand.splice(idx, 1);
+
+  if (room.trick.length === 0) room.leadSuit = card.key;
+  room.trick.push({ seat: player.seat, card });
+  broadcast(room);
+
+  if (room.trick.length === 4) {
+    let winner = room.trick[0];
+    for (let i = 1; i < 4; i++) {
+      if (cardValue(room.trick[i].card) > cardValue(winner.card)) winner = room.trick[i];
     }
-  };
-}
+    room.players[winner.seat].tricks++;
+    room.trickCounts[winner.seat]++;
+    room.lastTrickWinner = winner.seat;
+    room.turn = winner.seat;
+    room.trick = [];
+    room.leadSuit = null;
 
-function seatPos(seat) {
-  const diff = (seat - mySeat + 4) % 4;
-  return ['bottom', 'left', 'top', 'right'][diff];
-}
-
-function makeCardEl(card, playable, onClick) {
-  const d = document.createElement('div');
-  d.className = 'card' + (card.red ? ' red' : '') + (playable ? ' playable' : '');
-
-  const corner = document.createElement('div');
-  corner.className = 'corner';
-  corner.innerHTML = `<span>${card.rank}</span><span class="suit">${card.suit}</span>`;
-
-  const center = document.createElement('div');
-  center.className = 'center-suit';
-  center.textContent = card.suit;
-
-  d.appendChild(corner);
-  d.appendChild(center);
-
-  if (playable && onClick) d.onclick = onClick;
-  return d;
-}
-
-function render() {
-  const s = state;
-  if (!s) return;
-
-  document.getElementById('scoreA').textContent = s.scores[0] + s.scores[2];
-  document.getElementById('scoreB').textContent = s.scores[1] + s.scores[3];
-
-  const dealerName = s.seats[s.dealer]?.name || '—';
-
-  if (s.phase === 'waiting') {
-    document.getElementById('roundInfo').textContent =
-      `Ожидание игроков... (${s.seats.length}/4) · Комната: ${s.code}`;
-  } else if (s.phase === 'game_over') {
-    const teamA = s.scores[0] + s.scores[2];
-    const teamB = s.scores[1] + s.scores[3];
-    document.getElementById('roundInfo').textContent =
-      `Игра окончена! Команда А: ${teamA} — Команда Б: ${teamB}. Победила ${teamA >= teamB ? 'Команда А' : 'Команда Б'}!`;
+    addTimer(room, () => {
+      if (room.phase !== 'playing') return;
+      if (room.players.every(p => p.hand.length === 0)) {
+        scoreRound(room);
+      } else {
+        broadcast(room);
+        scheduleBotTurn(room);
+      }
+    }, 700);
   } else {
-    document.getElementById('roundInfo').textContent =
-      `Раунд ${s.round} из 7 · Раздаёт: ${dealerName} · Комната: ${s.code}`;
+    room.turn = (player.seat + 1) % 4;
+    broadcast(room);
+    scheduleBotTurn(room);
   }
+}
 
-  document.getElementById('nextArea').innerHTML = '';
-
-  // Взятка — с подписью, кто положил
-  const trickEl = document.getElementById('trick');
-  trickEl.innerHTML = '';
-  s.trick.forEach(t => {
-    const wrap = document.createElement('div');
-    wrap.className = 'trick-card';
-
-    const cardEl = makeCardEl(t.card, false);
-    wrap.appendChild(cardEl);
-
-    const who = document.createElement('div');
-    const p = s.seats[t.seat];
-    const isMe = t.seat === mySeat;
-    const isPartner = (t.seat + 2) % 4 === mySeat;
-
-    who.className = 'who ' + (isMe ? 'you' : isPartner ? 'partner' : 'enemy');
-    who.textContent = isMe ? 'Вы' : (p?.name || 'Игрок');
-    wrap.appendChild(who);
-
-    trickEl.appendChild(wrap);
-  });
-
+function scoreRound(room) {
+  clearTimers(room);
   for (let i = 0; i < 4; i++) {
-    if (i === mySeat) continue;
-    const elName = document.getElementById('name' + i);
-    const elBadge = document.getElementById('badge' + i);
-    const elBacks = document.getElementById('backs' + i);
-    if (!elName) continue;
+    const p = room.players[i];
+    const bid = p.bid;
+    const taken = p.tricks;
+    let pts = 0;
+    if (bid === 0) pts = taken === 0 ? 5 : taken;
+    else if (taken === bid) pts = 10 * bid;
+    else if (taken > bid) pts = taken;
+    else pts = -10 * (bid - taken);
+    p.score += pts;
+    room.scores[i] += pts;
+  }
+  room.phase = 'scoring';
+  broadcast(room);
+}
 
-    elName.textContent = s.seats[i]?.name || '—';
-    const p = s.seats[i];
-    if (p && p.bid !== null) {
-      elBadge.innerHTML = `заказ: ${p.bid} · <span style="color:#7dd3a0">взял: ${p.tricks}</span>`;
-    } else {
-      elBadge.textContent = '';
+wss.on('connection', (ws) => {
+  let player = null;
+  let room = null;
+
+  ws.on('message', (raw) => {
+    let data;
+    try { data = JSON.parse(raw); } catch { return; }
+
+    if (data.type === 'join') {
+      if (room) return;
+      const code = (data.code || '').toUpperCase().trim();
+      if (!code) return;
+
+      if (!rooms.has(code)) rooms.set(code, makeRoom(code));
+      room = rooms.get(code);
+
+      if (room.players.length >= 4) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Комната заполнена' }));
+        return;
+      }
+
+      const seat = room.players.length;
+      player = {
+        id: data.id || Math.random().toString(36).slice(2),
+        name: (data.name || 'Игрок ' + (seat + 1)).slice(0, 14),
+        ws,
+        seat,
+        hand: [],
+        bid: null,
+        tricks: 0,
+        score: 0,
+        connected: true,
+        isBot: false
+      };
+      room.players.push(player);
+
+      const botsNeeded = 4 - room.players.length;
+      if (botsNeeded > 0 && data.fillBots) {
+        for (let i = 0; i < botsNeeded; i++) {
+          const botSeat = room.players.length;
+          room.players.push({
+            id: 'bot-' + botSeat,
+            name: 'Бот ' + (botSeat + 1),
+            ws: null,
+            seat: botSeat,
+            hand: [],
+            bid: null,
+            tricks: 0,
+            score: 0,
+            connected: true,
+            isBot: true
+          });
+        }
+      }
+
+      if (room.players.length === 4) {
+        room.dealer = Math.floor(Math.random() * 4);
+        startRound(room);
+      } else {
+        broadcast(room);
+      }
+      return;
     }
 
-    elBacks.innerHTML = '';
-    if (p) {
-      for (let k = 0; k < p.cardsLeft; k++) {
-        const cb = document.createElement('div');
-        cb.className = 'card-back';
-        elBacks.appendChild(cb);
+    if (!room || !player) return;
+
+    if (data.type === 'bid') {
+      if (room.phase !== 'bidding') return;
+      if (player.bid !== null) return;
+      const val = Number(data.value);
+      if (isNaN(val) || val < 0 || val > 7) return;
+      player.bid = val;
+
+      if (room.players.every(p => p.bid !== null)) {
+        room.bids = room.players.map(p => p.bid);
+        room.phase = 'playing';
+        room.turn = (room.dealer + 1) % 4;
+        broadcast(room);
+        scheduleBotTurn(room);
+      } else {
+        broadcast(room);
+      }
+      return;
+    }
+
+    if (data.type === 'play') {
+      if (room.phase !== 'playing') return;
+      if (room.turn !== player.seat) return;
+
+      const idx = player.hand.findIndex(c => c.id === data.cardId);
+      if (idx === -1) return;
+      const card = player.hand[idx];
+
+      if (!legalPlay(room, player, card)) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Нельзя: нужно следовать масти или козырю' }));
+        return;
+      }
+
+      playCard(room, player, card);
+      return;
+    }
+
+    if (data.type === 'nextRound') {
+      if (room.phase !== 'scoring') return;
+      if (room.round < 7) {
+        if (room.lastTrickWinner !== null) {
+          room.dealer = room.lastTrickWinner;
+        }
+        room.round++;
+        startRound(room);
+      } else {
+        room.phase = 'game_over';
+        broadcast(room);
       }
     }
-
-    const seatEl = document.getElementById('seat' + i);
-    if (seatEl) seatEl.className = 'seat ' + seatPos(i);
-  }
-
-  const my = s.seats[mySeat];
-  const myBadge = document.getElementById('mybadge');
-  if (my && my.bid !== null) {
-    myBadge.innerHTML = `${my.name} (вы) · заказ: ${my.bid} · <span style="color:#7dd3a0">взяли: ${my.tricks}</span>`;
-  } else {
-    myBadge.textContent = my ? my.name + ' (вы)' : '';
-  }
-
-  const handEl = document.getElementById('hand');
-  handEl.innerHTML = '';
-  s.hand.forEach((c) => {
-    const canPlay = s.phase === 'playing' && s.turn === mySeat;
-    const onClick = canPlay
-      ? () => ws.send(JSON.stringify({ type: 'play', cardId: c.id }))
-      : null;
-    handEl.appendChild(makeCardEl(c, canPlay, onClick));
   });
 
-  const bidsEl = document.getElementById('bids');
-  bidsEl.innerHTML = '';
-  const msgEl = document.getElementById('msg');
-
-  if (s.phase === 'bidding') {
-    if (my && my.bid === null) {
-      msgEl.textContent = 'Выберите заказ взяток (0–7)';
-      for (let i = 0; i <= 7; i++) {
-        const b = document.createElement('button');
-        b.textContent = i;
-        b.onclick = () => ws.send(JSON.stringify({ type: 'bid', value: i }));
-        bidsEl.appendChild(b);
-      }
-    } else {
-      msgEl.textContent = 'Ожидание заказов других игроков...';
+  ws.on('close', () => {
+    if (player && room) {
+      player.connected = false;
+      broadcast(room);
     }
-  } else if (s.phase === 'playing') {
-    msgEl.textContent = s.turn === mySeat
-      ? 'Ваш ход — нажмите на карту'
-      : 'Ходит ' + (s.seats[s.turn]?.name || '...');
-  } else if (s.phase === 'scoring') {
-    msgEl.textContent = 'Раунд окончен!';
+  });
+});
 
-    const table = document.createElement('table');
-    table.className = 'results';
-    table.innerHTML = `<tr><th>Игрок</th><th>Заказ</th><th>Взял</th><th>Очки</th></tr>`;
-    for (let i = 0; i < 4; i++) {
-      const p = s.seats[i];
-      if (!p) continue;
-      let pts = 0;
-      const bid = p.bid;
-      const taken = p.tricks;
-      if (bid === 0) pts = taken === 0 ? 5 : taken;
-      else if (taken === bid) pts = 10 * bid;
-      else if (taken > bid) pts = taken;
-      else pts = -10 * (bid - taken);
-
-      const row = document.createElement('tr');
-      row.innerHTML = `<td>${p.name}${i === mySeat ? ' (вы)' : ''}</td><td>${bid}</td><td>${taken}</td><td>${pts > 0 ? '+' : ''}${pts}</td>`;
-      table.appendChild(row);
-    }
-    document.getElementById('nextArea').appendChild(table);
-
-    const nextBtn = document.createElement('button');
-    nextBtn.className = 'btn';
-    nextBtn.textContent = s.round < 7 ? 'Следующий раунд' : 'Итоги игры';
-    nextBtn.onclick = () => ws.send(JSON.stringify({ type: 'nextRound' }));
-    document.getElementById('nextArea').appendChild(nextBtn);
-  }
-}
-</script>
-</body>
-</html>
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => console.log('Сервер запущен на порту ' + PORT));

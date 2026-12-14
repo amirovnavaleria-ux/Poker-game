@@ -50,22 +50,6 @@ function cardValue(c) {
   return rv;
 }
 
-function estimateBid(hand) {
-  let strength = 0;
-  for (const c of hand) {
-    if (c.key === 'S' && c.rank === '6') strength += 1.8;
-    else if (c.key === 'C' && c.rank === '6') strength += 1.5;
-    else if (c.key === 'S') strength += 0.6 + RANKS.indexOf(c.rank) * 0.08;
-    else if (c.rank === 'A') strength += 0.5;
-    else if (c.rank === 'K') strength += 0.3;
-    else if (c.rank === 'Q') strength += 0.15;
-  }
-  let bid = Math.round(strength);
-  if (bid < 0) bid = 0;
-  if (bid > 4) bid = 4;
-  return bid;
-}
-
 const rooms = new Map();
 
 function makeRoom(code) {
@@ -122,7 +106,6 @@ function broadcast(room) {
         seats: room.players.map(pl => ({
           seat: pl.seat,
           name: pl.name,
-          isBot: !!pl.isBot,
           connected: pl.connected,
           bid: pl.bid,
           tricks: pl.tricks,
@@ -150,9 +133,9 @@ function startRound(room) {
   room.trickCounts = [0, 0, 0, 0];
   room.lastTrickWinner = null;
   room.phase = 'bidding';
-  room.turn = (room.dealer + 1) % 4;
+  // первый ход — тот, кто раздавал
+  room.turn = room.dealer;
   broadcast(room);
-  scheduleBotBids(room);
   scheduleHumanBidTimeout(room);
 }
 
@@ -161,7 +144,7 @@ function scheduleHumanBidTimeout(room) {
     if (room.phase !== 'bidding') return;
     let changed = false;
     for (const p of room.players) {
-      if (!p.isBot && p.bid === null) {
+      if (p.bid === null) {
         p.bid = 0;
         changed = true;
       }
@@ -170,37 +153,14 @@ function scheduleHumanBidTimeout(room) {
       if (room.players.every(pl => pl.bid !== null)) {
         room.bids = room.players.map(pl => pl.bid);
         room.phase = 'playing';
-        room.turn = (room.dealer + 1) % 4;
+        room.turn = room.dealer;
         broadcast(room);
-        scheduleBotTurn(room);
         scheduleHumanPlayTimeout(room);
       } else {
         broadcast(room);
       }
     }
   }, 60000);
-}
-
-function scheduleBotBids(room) {
-  room.players.forEach((p, i) => {
-    if (p.isBot) {
-      addTimer(room, () => {
-        if (room.phase !== 'bidding') return;
-        if (p.bid !== null) return;
-        p.bid = estimateBid(p.hand);
-        if (room.players.every(pl => pl.bid !== null)) {
-          room.bids = room.players.map(pl => pl.bid);
-          room.phase = 'playing';
-          room.turn = (room.dealer + 1) % 4;
-          broadcast(room);
-          scheduleBotTurn(room);
-          scheduleHumanPlayTimeout(room);
-        } else {
-          broadcast(room);
-        }
-      }, 400 + i * 250);
-    }
-  });
 }
 
 function legalPlay(room, player, card) {
@@ -234,64 +194,6 @@ function legalPlay(room, player, card) {
   return true;
 }
 
-function botChooseCard(room, player) {
-  const legal = player.hand.filter(c => legalPlay(room, player, c));
-  if (legal.length === 0) return null;
-  if (legal.length === 1) return legal[0];
-
-  const partnerSeat = (player.seat + 2) % 4;
-  const leadSeat = room.trick.length > 0 ? room.trick[0].seat : null;
-  const isFollowingPartner = room.trick.length > 0 && leadSeat === partnerSeat;
-
-  let currentWinner = null;
-  if (room.trick.length > 0) {
-    currentWinner = room.trick[0];
-    for (let i = 1; i < room.trick.length; i++) {
-      if (cardValue(room.trick[i].card) > cardValue(currentWinner.card)) {
-        currentWinner = room.trick[i];
-      }
-    }
-  }
-
-  if (room.trick.length === 0) {
-    const nonTrump = legal.filter(c => !(c.key === 'S') && !(c.key === 'C' && c.rank === '6'));
-    const pool = nonTrump.length > 0 ? nonTrump : legal;
-    pool.sort((a, b) => cardValue(b) - cardValue(a));
-    return pool[0];
-  }
-
-  if (isFollowingPartner && currentWinner && currentWinner.seat === partnerSeat) {
-    legal.sort((a, b) => cardValue(a) - cardValue(b));
-    return legal[0];
-  }
-
-  const winning = legal.filter(c => cardValue(c) > cardValue(currentWinner.card));
-  if (winning.length > 0) {
-    winning.sort((a, b) => cardValue(a) - cardValue(b));
-    return winning[0];
-  }
-
-  legal.sort((a, b) => cardValue(a) - cardValue(b));
-  return legal[0];
-}
-
-function scheduleBotTurn(room) {
-  if (room.phase !== 'playing') return;
-  const p = room.players[room.turn];
-  if (!p || !p.isBot) {
-    scheduleHumanPlayTimeout(room);
-    return;
-  }
-
-  addTimer(room, () => {
-    if (room.phase !== 'playing') return;
-    const current = room.players[room.turn];
-    if (!current || !current.isBot) return;
-    const card = botChooseCard(room, current);
-    if (card) playCard(room, current, card);
-  }, 700);
-}
-
 function scheduleHumanPlayTimeout(room) {
   if (room.turnTimer) clearTimeout(room.turnTimer);
   const expectedTurn = room.turn;
@@ -300,7 +202,7 @@ function scheduleHumanPlayTimeout(room) {
     if (room.phase !== 'playing') return;
     if (room.turn !== expectedTurn) return;
     const current = room.players[room.turn];
-    if (!current || current.isBot) return;
+    if (!current) return;
     const legal = current.hand.filter(c => legalPlay(room, current, c));
     if (legal.length === 0) return;
     const card = legal[Math.floor(Math.random() * legal.length)];
@@ -340,13 +242,13 @@ function playCard(room, player, card) {
         scoreRound(room);
       } else {
         broadcast(room);
-        scheduleBotTurn(room);
+        scheduleHumanPlayTimeout(room);
       }
     }, 700);
   } else {
     room.turn = (player.seat + 1) % 4;
     broadcast(room);
-    scheduleBotTurn(room);
+    scheduleHumanPlayTimeout(room);
   }
 }
 
@@ -366,6 +268,21 @@ function scoreRound(room) {
   }
   room.phase = 'scoring';
   broadcast(room);
+
+  // Автоматический переход к следующему раунду без подтверждения
+  addTimer(room, () => {
+    if (room.phase !== 'scoring') return;
+    if (room.round < 7) {
+      if (room.lastTrickWinner !== null) {
+        room.dealer = room.lastTrickWinner;
+      }
+      room.round++;
+      startRound(room);
+    } else {
+      room.phase = 'game_over';
+      broadcast(room);
+    }
+  }, 2000);
 }
 
 wss.on('connection', (ws) => {
@@ -385,7 +302,7 @@ wss.on('connection', (ws) => {
       room = rooms.get(code);
 
       const existing = room.players.find(
-        p => !p.isBot && p.name === (data.name || '').slice(0, 14)
+        p => p.name === (data.name || '').slice(0, 14)
       );
       if (existing) {
         existing.ws = ws;
@@ -410,32 +327,12 @@ wss.on('connection', (ws) => {
         bid: null,
         tricks: 0,
         score: 0,
-        connected: true,
-        isBot: false
+        connected: true
       };
       room.players.push(player);
 
       if (room.players.length === 1) {
         room.ownerSeat = seat;
-      }
-
-      const botsNeeded = 4 - room.players.length;
-      if (botsNeeded > 0 && data.fillBots) {
-        for (let i = 0; i < botsNeeded; i++) {
-          const botSeat = room.players.length;
-          room.players.push({
-            id: 'bot-' + botSeat,
-            name: 'Бот ' + (botSeat + 1),
-            ws: null,
-            seat: botSeat,
-            hand: [],
-            bid: null,
-            tricks: 0,
-            score: 0,
-            connected: true,
-            isBot: true
-          });
-        }
       }
 
       if (room.players.length === 4) {
@@ -460,9 +357,8 @@ wss.on('connection', (ws) => {
       if (room.players.every(p => p.bid !== null)) {
         room.bids = room.players.map(p => p.bid);
         room.phase = 'playing';
-        room.turn = (room.dealer + 1) % 4;
+        room.turn = room.dealer;
         broadcast(room);
-        scheduleBotTurn(room);
         scheduleHumanPlayTimeout(room);
       } else {
         broadcast(room);
@@ -488,24 +384,9 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    if (data.type === 'nextRound') {
-      if (room.phase !== 'scoring') return;
-      if (room.round < 7) {
-        if (room.lastTrickWinner !== null) {
-          room.dealer = room.lastTrickWinner;
-        }
-        room.round++;
-        startRound(room);
-      } else {
-        room.phase = 'game_over';
-        broadcast(room);
-      }
-      return;
-    }
-
     if (data.type === 'endGame') {
       if (!room) return;
-      const realPlayers = room.players.filter(p => !p.isBot);
+      const realPlayers = room.players;
       if (realPlayers.length > 1 && player.seat !== room.ownerSeat) {
         ws.send(JSON.stringify({ type: 'error', message: 'Завершить игру может только создатель комнаты' }));
         return;

@@ -50,18 +50,20 @@ function cardValue(c) {
   return rv;
 }
 
+// Мягкая оценка силы руки для ботов
 function estimateBid(hand) {
   let strength = 0;
   for (const c of hand) {
-    if (c.key === 'S' && c.rank === '6') strength += 3.0;
-    else if (c.key === 'C' && c.rank === '6') strength += 2.5;
-    else if (c.key === 'S') strength += 1.2 + RANKS.indexOf(c.rank) * 0.15;
-    else if (c.rank === 'A') strength += 0.9;
-    else if (c.rank === 'K') strength += 0.5;
+    if (c.key === 'S' && c.rank === '6') strength += 1.8;
+    else if (c.key === 'C' && c.rank === '6') strength += 1.5;
+    else if (c.key === 'S') strength += 0.6 + RANKS.indexOf(c.rank) * 0.08;
+    else if (c.rank === 'A') strength += 0.5;
+    else if (c.rank === 'K') strength += 0.3;
+    else if (c.rank === 'Q') strength += 0.15;
   }
   let bid = Math.round(strength);
   if (bid < 0) bid = 0;
-  if (bid > 7) bid = 7;
+  if (bid > 4) bid = 4;
   return bid;
 }
 

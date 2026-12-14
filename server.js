@@ -328,6 +328,10 @@ wss.on('connection', (ws) => {
       if (existing) {
         existing.ws = ws;
         existing.connected = true;
+        if (existing.disconnectTimer) {
+          clearTimeout(existing.disconnectTimer);
+          existing.disconnectTimer = null;
+        }
         player = existing;
         broadcast(room);
         return;
@@ -348,7 +352,8 @@ wss.on('connection', (ws) => {
         bid: null,
         tricks: 0,
         score: 0,
-        connected: true
+        connected: true,
+        disconnectTimer: null
       };
       room.players.push(player);
 
@@ -405,6 +410,21 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (data.type === 'leave') {
+      if (!room || !player) return;
+      const idx = room.players.findIndex(p => p === player);
+      if (idx !== -1) {
+        room.players.splice(idx, 1);
+        room.players.forEach((p, i) => { p.seat = i; });
+        broadcast(room);
+        if (room.players.length === 0) rooms.delete(room.code);
+      }
+      player = null;
+      room = null;
+      ws.send(JSON.stringify({ type: 'left' }));
+      return;
+    }
+
     if (data.type === 'endGame') {
       if (!room) return;
       if (room.players.length > 1 && player.seat !== room.ownerSeat) {
@@ -422,6 +442,18 @@ wss.on('connection', (ws) => {
     if (player && room) {
       player.connected = false;
       broadcast(room);
+
+      if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+      player.disconnectTimer = setTimeout(() => {
+        if (!player.connected && room) {
+          const idx = room.players.findIndex(p => p === player);
+          if (idx !== -1) {
+            room.players.splice(idx, 1);
+            room.players.forEach((p, i) => { p.seat = i; });
+            broadcast(room);
+          }
+        }
+      }, 120000);
     }
   });
 });

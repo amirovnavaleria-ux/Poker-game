@@ -29,6 +29,7 @@
     background: #2e8b57; color: #fff; border: none;
     padding: 10px 18px; border-radius: 8px; font-size: 16px; cursor: pointer;
   }
+  .btn.small { padding: 6px 12px; font-size: 13px; }
   .scoreboard {
     display: flex; gap: 16px; font-size: 14px;
     background: rgba(0,0,0,0.35); padding: 6px 14px; border-radius: 20px; margin-bottom: 6px;
@@ -36,6 +37,9 @@
   .teamA { color: #7dd3a0; }
   .teamB { color: #f0a5a5; }
   .round { font-size: 13px; opacity: 0.85; margin-bottom: 4px; text-align: center; }
+  .code-row {
+    display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 4px;
+  }
   .table-wrap { position: relative; width: 100%; max-width: 420px; height: 420px; margin: 0 auto; }
   .table {
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
@@ -109,12 +113,24 @@
     padding: 10px 14px; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer;
   }
   .msg { margin-top: 8px; font-size: 14px; text-align: center; min-height: 20px; }
+  .timer { font-size: 13px; color: #f0c674; margin-top: 2px; text-align: center; }
+
   table.results {
     margin-top: 8px; border-collapse: collapse; font-size: 13px;
     background: rgba(0,0,0,0.35); border-radius: 8px; overflow: hidden;
   }
   table.results th, table.results td { padding: 4px 10px; text-align: center; border-bottom: 1px solid rgba(255,255,255,0.1); }
   table.results th { background: rgba(201,162,39,0.25); }
+
+  .final-card {
+    margin-top: 16px; padding: 18px 22px; border-radius: 14px;
+    background: rgba(0,0,0,0.45); border: 2px solid #c9a227;
+    text-align: center; max-width: 320px;
+  }
+  .final-card h2 { font-size: 20px; margin-bottom: 8px; color: #f0c674; }
+  .final-card p { font-size: 15px; margin-bottom: 10px; }
+  .final-card .winner { font-size: 18px; font-weight: bold; color: #7dd3a0; }
+
   .hidden { display: none !important; }
 </style>
 </head>
@@ -138,6 +154,7 @@
     <span class="teamB">Команда Б: <b id="scoreB">0</b></span>
   </div>
   <div class="round" id="roundInfo">Ожидание игроков...</div>
+  <div class="code-row" id="codeRow"></div>
 
   <div class="table-wrap">
     <div class="table"></div>
@@ -163,6 +180,7 @@
   <div class="hand" id="hand"></div>
   <div class="bids" id="bids"></div>
   <div class="msg" id="msg"></div>
+  <div class="timer" id="timer"></div>
   <div id="nextArea"></div>
 </div>
 
@@ -172,6 +190,9 @@ let myName = '';
 let myCode = '';
 let mySeat = -1;
 let state = null;
+let timerInterval = null;
+let turnStartTime = 0;
+let turnPhase = '';
 
 function joinGame() {
   myName = document.getElementById('nameInput').value.trim() || 'Игрок';
@@ -227,6 +248,28 @@ function makeCardEl(card, playable, onClick) {
   return d;
 }
 
+function startTurnTimer() {
+  if (timerInterval) clearInterval(timerInterval);
+  turnStartTime = Date.now();
+  timerInterval = setInterval(() => {
+    const el = document.getElementById('timer');
+    if (!state || state.phase === 'waiting' || state.phase === 'scoring' || state.phase === 'game_over') {
+      el.textContent = '';
+      return;
+    }
+    const elapsed = Math.floor((Date.now() - turnStartTime) / 1000);
+    const left = Math.max(0, 30 - elapsed);
+    if (state.phase === 'bidding') {
+      const my = state.seats[mySeat];
+      el.textContent = (my && my.bid === null) ? `Осталось на заказ: ${left} сек` : '';
+    } else if (state.phase === 'playing' && state.turn === mySeat) {
+      el.textContent = `Осталось на ход: ${left} сек`;
+    } else {
+      el.textContent = '';
+    }
+  }, 500);
+}
+
 function render() {
   const s = state;
   if (!s) return;
@@ -240,14 +283,14 @@ function render() {
     document.getElementById('roundInfo').textContent =
       `Ожидание игроков... (${s.seats.length}/4) · Комната: ${s.code}`;
   } else if (s.phase === 'game_over') {
-    const teamA = s.scores[0] + s.scores[2];
-    const teamB = s.scores[1] + s.scores[3];
-    document.getElementById('roundInfo').textContent =
-      `Игра окончена! Команда А: ${teamA} — Команда Б: ${teamB}. Победила ${teamA >= teamB ? 'Команда А' : 'Команда Б'}!`;
+    document.getElementById('roundInfo').textContent = `Игра окончена!`;
   } else {
     document.getElementById('roundInfo').textContent =
-      `Раунд ${s.round} из 7 · Раздаёт: ${dealerName} · Комната: ${s.code}`;
+      `Раунд ${s.round} из 7 · Раздаёт: ${dealerName}`;
   }
+
+  const codeRow = document.getElementById('codeRow');
+  codeRow.innerHTML = `Комната: <b>${s.code}</b> <button class="btn small" onclick="copyCode('${s.code}')">Скопировать</button>`;
 
   document.getElementById('nextArea').innerHTML = '';
 
@@ -328,7 +371,10 @@ function render() {
       for (let i = 0; i <= 7; i++) {
         const b = document.createElement('button');
         b.textContent = i;
-        b.onclick = () => ws.send(JSON.stringify({ type: 'bid', value: i }));
+        b.onclick = () => {
+          ws.send(JSON.stringify({ type: 'bid', value: i }));
+          startTurnTimer();
+        };
         bidsEl.appendChild(b);
       }
     } else {
@@ -366,6 +412,40 @@ function render() {
     nextBtn.textContent = s.round < 7 ? 'Следующий раунд' : 'Итоги игры';
     nextBtn.onclick = () => ws.send(JSON.stringify({ type: 'nextRound' }));
     document.getElementById('nextArea').appendChild(nextBtn);
+  } else if (s.phase === 'game_over') {
+    const teamA = s.scores[0] + s.scores[2];
+    const teamB = s.scores[1] + s.scores[3];
+    const winner = teamA >= teamB ? 'Команда А' : 'Команда Б';
+
+    const finalCard = document.createElement('div');
+    finalCard.className = 'final-card';
+    finalCard.innerHTML = `
+      <h2>🏆 Игра окончена!</h2>
+      <p>Команда А: <b>${teamA}</b><br>Команда Б: <b>${teamB}</b></p>
+      <div class="winner">Победила ${winner}!</div>
+    `;
+    document.getElementById('nextArea').appendChild(finalCard);
+
+    const restart = document.createElement('button');
+    restart.className = 'btn';
+    restart.textContent = '🔄 Играть снова';
+    restart.onclick = () => location.reload();
+    document.getElementById('nextArea').appendChild(restart);
+  }
+
+  startTurnTimer();
+}
+
+function copyCode(code) {
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(code).then(() => {
+      const msgEl = document.getElementById('msg');
+      const old = msgEl.textContent;
+      msgEl.textContent = 'Код скопирован: ' + code;
+      setTimeout(() => { msgEl.textContent = old; }, 1500);
+    });
+  } else {
+    prompt('Скопируйте код комнаты:', code);
   }
 }
 </script>

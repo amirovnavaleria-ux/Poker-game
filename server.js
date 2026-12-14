@@ -37,7 +37,6 @@ const server = http.createServer((req, res) => {
   let urlPath = (req.url || '/').split('?')[0];
   if (urlPath === '/') urlPath = '/game.html';
 
-  // Эндпоинт статистики для личного кабинета
   if (urlPath === '/stats') {
     const name = new URL(req.url, 'http://x').searchParams.get('name') || '';
     const u = users[name] || {};
@@ -171,6 +170,30 @@ function broadcast(room) {
         ownerSeat: room.ownerSeat,
         chat: room.chat.slice(-15)
       }));
+    }
+  }
+  broadcastRoomList();
+}
+
+function roomListPayload() {
+  const list = [];
+  for (const [code, room] of rooms.entries()) {
+    if (room.players.length === 0) continue;
+    list.push({
+      code,
+      players: room.players.length,
+      max: 4,
+      phase: room.phase
+    });
+  }
+  return { type: 'rooms', rooms: list };
+}
+
+function broadcastRoomList() {
+  const payload = JSON.stringify(roomListPayload());
+  for (const client of wss.clients) {
+    if (client.readyState === 1 && client._inLobby) {
+      client.send(payload);
     }
   }
 }
@@ -362,6 +385,7 @@ wss.on('connection', (ws) => {
   let player = null;
   let room = null;
   let authName = null;
+  ws._inLobby = false;
 
   ws.on('message', (raw) => {
     let data;
@@ -398,6 +422,12 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (data.type === 'lobby') {
+      ws._inLobby = true;
+      ws.send(JSON.stringify(roomListPayload()));
+      return;
+    }
+
     if (data.type === 'join') {
       if (!authName) {
         ws.send(JSON.stringify({ type: 'error', message: 'Сначала войдите' }));
@@ -409,6 +439,7 @@ wss.on('connection', (ws) => {
 
       if (!rooms.has(code)) rooms.set(code, makeRoom(code));
       room = rooms.get(code);
+      ws._inLobby = false;
 
       const existing = room.players.find(p => p.name === authName);
       if (existing) {
@@ -517,7 +548,9 @@ wss.on('connection', (ws) => {
       }
       player = null;
       room = null;
+      ws._inLobby = true;
       ws.send(JSON.stringify({ type: 'left' }));
+      broadcastRoomList();
       return;
     }
 
@@ -549,6 +582,7 @@ wss.on('connection', (ws) => {
             room.players.splice(idx, 1);
             room.players.forEach((p, i) => { p.seat = i; });
             broadcast(room);
+            if (room.players.length === 0) rooms.delete(room.code);
           }
         }
       }, 120000);

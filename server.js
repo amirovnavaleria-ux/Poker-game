@@ -37,6 +37,15 @@ const server = http.createServer((req, res) => {
   let urlPath = (req.url || '/').split('?')[0];
   if (urlPath === '/') urlPath = '/game.html';
 
+  // Эндпоинт статистики для личного кабинета
+  if (urlPath === '/stats') {
+    const name = new URL(req.url, 'http://x').searchParams.get('name') || '';
+    const u = users[name] || {};
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ games: u.games || 0, wins: u.wins || 0, points: u.points || 0 }));
+    return;
+  }
+
   const safePath = path.normalize(urlPath).replace(/^(\.\.[\/\\])+/, '');
   const file = path.join(__dirname, safePath);
 

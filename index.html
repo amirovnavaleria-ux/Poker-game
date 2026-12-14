@@ -17,27 +17,60 @@
 </head>
 <body>
   <h1>🃏 Рамс Онлайн</h1>
-  <p>Выберите заказ взяток:</p>
+  <p>Ваши карты (раздача случайная):</p>
   <div class="table" id="hand"></div>
   <div class="bids" id="bids"></div>
   <p class="msg" id="msg">Заказ пока не сделан</p>
   <script>
-    const hand = [
-      { r: '6', s: '♠', red: 0 },
-      { r: 'A', s: '♠', red: 0 },
-      { r: '6', s: '♣', red: 0 },
-      { r: 'K', s: '♦', red: 1 },
-      { r: '10', s: '♥', red: 1 },
-      { r: '9', s: '♣', red: 0 },
-      { r: '7', s: '♠', red: 0 }
+    // 1. Создаём правильную колоду из 28 карт
+    const SUITS = [
+      { key: 'S', sym: '♠', red: false },
+      { key: 'C', sym: '♣', red: false },
+      { key: 'D', sym: '♦', red: true },
+      { key: 'H', sym: '♥', red: true }
     ];
+    const RANKS = ['6','7','8','9','10','J','Q','K','A'];
+
+    // Какие карты убираем из колоды (по вашим правилам):
+    // убираем 6♥,7♥,8♥, 6♦,7♦,8♦, 7♣,8♣
+    const REMOVED = new Set(['6H','7H','8H','6D','7D','8D','7C','8C']);
+
+    function buildDeck() {
+      const deck = [];
+      for (const s of SUITS) {
+        for (const r of RANKS) {
+          const id = r + s.key;
+          if (!REMOVED.has(id)) {
+            deck.push({ rank: r, suit: s.sym, red: s.red, id });
+          }
+        }
+      }
+      return deck; // должно быть 28 карт
+    }
+
+    // 2. Перемешивание Фишера–Йетса
+    function shuffle(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    // 3. Раздача: 7 карт "игроку" (случайно из колоды)
+    const deck = shuffle(buildDeck());
+    const hand = deck.slice(0, 7);
+
+    // 4. Отрисовка
     const h = document.getElementById('hand');
     hand.forEach(c => {
       const d = document.createElement('div');
       d.className = 'card' + (c.red ? ' red' : '');
-      d.textContent = c.r + c.s;
+      d.textContent = c.rank + c.suit;
       h.appendChild(d);
     });
+
+    // 5. Кнопки заказа
     const b = document.getElementById('bids'), m = document.getElementById('msg');
     for (let i = 0; i <= 7; i++) {
       const btn = document.createElement('button');

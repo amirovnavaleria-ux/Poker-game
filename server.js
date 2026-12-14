@@ -50,7 +50,6 @@ function cardValue(c) {
   return rv;
 }
 
-// Мягкая оценка силы руки для ботов
 function estimateBid(hand) {
   let strength = 0;
   for (const c of hand) {
@@ -72,6 +71,7 @@ const rooms = new Map();
 function makeRoom(code) {
   return {
     code,
+    ownerSeat: 0,
     players: [],
     phase: 'waiting',
     round: 1,
@@ -123,7 +123,8 @@ function broadcast(room) {
           cardsLeft: pl.hand.length
         })),
         hand: p.hand,
-        mySeat: p.seat
+        mySeat: p.seat,
+        ownerSeat: room.ownerSeat
       }));
     }
   }
@@ -399,6 +400,10 @@ wss.on('connection', (ws) => {
       };
       room.players.push(player);
 
+      if (room.players.length === 1) {
+        room.ownerSeat = seat;
+      }
+
       const botsNeeded = 4 - room.players.length;
       if (botsNeeded > 0 && data.fillBots) {
         for (let i = 0; i < botsNeeded; i++) {
@@ -477,6 +482,20 @@ wss.on('connection', (ws) => {
         room.phase = 'game_over';
         broadcast(room);
       }
+      return;
+    }
+
+    if (data.type === 'endGame') {
+      if (!room) return;
+      const realPlayers = room.players.filter(p => !p.isBot);
+      if (realPlayers.length > 1 && player.seat !== room.ownerSeat) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Завершить игру может только создатель комнаты' }));
+        return;
+      }
+      clearTimers(room);
+      room.phase = 'game_over';
+      broadcast(room);
+      return;
     }
   });
 

@@ -12,7 +12,6 @@
   .trick { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; min-height: 66px; align-items: center; }
   .card { background: white; color: #111; border-radius: 8px; width: 42px; height: 60px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 16px; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
   .card.red { color: #c0392b; }
-  .card.click { cursor: pointer; outline: 2px solid #c9a227; }
   .hand { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
   .bids { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
   .bids button { background: #c9a227; color: #111; border: none; padding: 10px 14px; border-radius: 8px; font-weight: bold; font-size: 16px; }
@@ -113,10 +112,12 @@ function render() {
   handEl.innerHTML = '';
   state.players[0].hand.forEach((c, idx) => {
     const d = document.createElement('div');
-    const canPlay = state.phase === 'playing' && state.turn === 0 && legalPlay(state.players[0], c);
-    d.className = 'card' + (c.red ? ' red' : '') + (canPlay ? ' click' : '');
+    d.className = 'card' + (c.red ? ' red' : '');
     d.textContent = c.rank + c.suit;
-    if (canPlay) d.onclick = () => humanPlay(idx);
+    if (state.phase === 'playing' && state.turn === 0) {
+      d.style.cursor = 'pointer';
+      d.onclick = () => humanPlay(idx);
+    }
     handEl.appendChild(d);
   });
 

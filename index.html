@@ -39,7 +39,7 @@
   }
   .teamA { color: #7dd3a0; }
   .teamB { color: #f0a5a5; }
-  .round { font-size: 13px; opacity: 0.8; margin-bottom: 4px; }
+  .round { font-size: 13px; opacity: 0.85; margin-bottom: 4px; text-align: center; }
   .table-wrap {
     position: relative; width: 100%; max-width: 420px; height: 420px; margin: 0 auto;
   }
@@ -202,6 +202,8 @@ function render() {
   document.getElementById('scoreA').textContent = s.scores[0] + s.scores[2];
   document.getElementById('scoreB').textContent = s.scores[1] + s.scores[3];
 
+  const dealerName = s.seats[s.dealer]?.name || '—';
+
   if (s.phase === 'waiting') {
     document.getElementById('roundInfo').textContent =
       `Ожидание игроков... (${s.seats.length}/4) · Комната: ${s.code}`;
@@ -211,7 +213,8 @@ function render() {
     document.getElementById('roundInfo').textContent =
       `Игра окончена! Команда А: ${teamA} — Команда Б: ${teamB}. Победила ${teamA >= teamB ? 'Команда А' : 'Команда Б'}!`;
   } else {
-    document.getElementById('roundInfo').textContent = `Раунд ${s.round} из 7 · Комната: ${s.code}`;
+    document.getElementById('roundInfo').textContent =
+      `Раунд ${s.round} из 7 · Раздаёт: ${dealerName} · Комната: ${s.code}`;
   }
 
   document.getElementById('nextArea').innerHTML = '';

@@ -45,6 +45,24 @@
   .profile h3 { margin-bottom: 6px; color: #c9a227; }
   .profile .stat { margin-bottom: 3px; }
 
+  .rooms-box {
+    margin-top: 10px; padding: 10px 14px; border-radius: 12px;
+    background: rgba(0,0,0,0.35); width: 100%; max-width: 340px;
+    font-size: 14px;
+  }
+  .rooms-box h3 { margin-bottom: 6px; color: #c9a227; }
+  .room-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,0.06);
+    margin-bottom: 4px;
+  }
+  .room-item .code { font-weight: bold; }
+  .room-item .cnt { opacity: 0.8; font-size: 12px; }
+  .room-item button {
+    background: #2e8b57; color: #fff; border: none;
+    padding: 4px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;
+  }
+
   .scoreboard {
     display: flex; gap: 16px; font-size: 14px;
     background: rgba(0,0,0,0.35); padding: 6px 14px; border-radius: 20px; margin-bottom: 6px;
@@ -169,7 +187,6 @@
 <body>
 <h1>Тыва Покер♠️</h1>
 
-<!-- Экран регистрации / входа -->
 <div class="panel" id="authPanel">
   <input id="authName" placeholder="Ваше имя" maxlength="14">
   <input id="authPass" type="password" placeholder="Пароль" maxlength="30">
@@ -178,7 +195,6 @@
   <div class="msg" id="authMsg"></div>
 </div>
 
-<!-- Экран лобби (после входа) -->
 <div class="panel hidden" id="lobbyPanel">
   <div class="profile" id="profileBox"></div>
   <button class="btn" onclick="createRoom()">Создать комнату</button>
@@ -187,10 +203,15 @@
     <button class="btn small" onclick="joinRoomByCode()">Войти</button>
   </div>
   <div class="msg" id="lobbyMsg"></div>
+
+  <div class="rooms-box">
+    <h3>Активные комнаты</h3>
+    <div id="roomsList">Пока нет активных комнат</div>
+  </div>
+
   <button class="btn small danger" onclick="logout()">Выйти из аккаунта</button>
 </div>
 
-<!-- Игровой экран -->
 <div id="gamePanel" class="hidden" style="width:100%; display:flex; flex-direction:column; align-items:center;">
   <div class="scoreboard">
     <span class="teamA">Команда А: <b id="scoreA">0</b></span>
@@ -288,6 +309,8 @@ function openWsAndAuth(type, name, pass) {
     } else if (msg.type === 'auth_error') {
       document.getElementById('authMsg').textContent = msg.message;
       document.getElementById('lobbyMsg').textContent = msg.message;
+    } else if (msg.type === 'rooms') {
+      renderRooms(msg.rooms);
     } else if (msg.type === 'state') {
       state = msg;
       mySeat = msg.mySeat;
@@ -311,6 +334,9 @@ function showLobby(name) {
   document.getElementById('lobbyPanel').classList.remove('hidden');
   document.getElementById('gamePanel').classList.add('hidden');
   document.getElementById('profileBox').innerHTML = `<h3>Личный кабинет: ${name}</h3><div class="stat">Загрузка статистики...</div>`;
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ type: 'lobby' }));
+  }
 }
 
 function showGame() {
@@ -324,6 +350,7 @@ function leaveGame() {
   document.getElementById('gamePanel').classList.add('hidden');
   document.getElementById('lobbyPanel').classList.remove('hidden');
   fetchProfile();
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'lobby' }));
 }
 
 function fetchProfile() {
@@ -351,7 +378,7 @@ function createRoom() {
   const code = Math.random().toString(36).slice(2, 6).toUpperCase();
   myCode = code;
   if (!ws || ws.readyState !== 1) {
-    openWsAndAuth('login', myName, '');
+    openWsAndAuth('login', myName, localStorage.getItem('tyva_pass') || '');
     return;
   }
   ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
@@ -365,10 +392,38 @@ function joinRoomByCode() {
   }
   myCode = code;
   if (!ws || ws.readyState !== 1) {
-    openWsAndAuth('login', myName, '');
+    openWsAndAuth('login', myName, localStorage.getItem('tyva_pass') || '');
     return;
   }
   ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
+}
+
+function renderRooms(list) {
+  const el = document.getElementById('roomsList');
+  if (!el) return;
+  if (!list || list.length === 0) {
+    el.innerHTML = '<div class="cnt">Пока нет активных комнат</div>';
+    return;
+  }
+  el.innerHTML = '';
+  list.forEach(r => {
+    const item = document.createElement('div');
+    item.className = 'room-item';
+    item.innerHTML = `
+      <span class="code">${r.code}</span>
+      <span class="cnt">${r.players}/${r.max}</span>
+    `;
+    const btn = document.createElement('button');
+    btn.textContent = 'Войти';
+    btn.onclick = () => {
+      myCode = r.code;
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'join', name: myName, code: r.code }));
+      }
+    };
+    item.appendChild(btn);
+    el.appendChild(item);
+  });
 }
 
 function scheduleReconnect() {

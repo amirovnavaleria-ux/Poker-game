@@ -547,11 +547,15 @@ function render() {
     if (!elName) continue;
     elName.textContent = s.seats[i]?.name || '—';
     const p = s.seats[i];
-    if (p && p.bid !== null) {
+
+    if (p && p.bid === 'hidden') {
+      elBadge.textContent = 'заказал ✓';
+    } else if (p && p.bid !== null) {
       elBadge.innerHTML = `заказ: ${p.bid} · <span style="color:#7dd3a0">взял: ${p.tricks}</span>`;
     } else {
       elBadge.textContent = '';
     }
+
     elBacks.innerHTML = '';
     if (p) {
       for (let k = 0; k < p.cardsLeft; k++) {
@@ -566,7 +570,9 @@ function render() {
 
   const my = s.seats[mySeat];
   const myBadge = document.getElementById('mybadge');
-  if (my && my.bid !== null) {
+  if (my && my.bid === 'hidden') {
+    myBadge.textContent = my.name + ' (вы) · заказали ✓';
+  } else if (my && my.bid !== null) {
     myBadge.innerHTML = `${my.name} (вы) · заказ: ${my.bid} · <span style="color:#7dd3a0">взяли: ${my.tricks}</span>`;
   } else {
     myBadge.textContent = my ? my.name + ' (вы)' : '';

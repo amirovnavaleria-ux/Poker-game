@@ -462,6 +462,20 @@ function renderRooms(list) {
       }
     };
     item.appendChild(btn);
+
+    if (r.players === 0) {
+      const del = document.createElement('button');
+      del.textContent = 'Удалить';
+      del.style.background = '#8b2e2e';
+      del.style.marginLeft = '4px';
+      del.onclick = () => {
+        if (confirm(`Удалить комнату ${r.code}?`)) {
+          ws.send(JSON.stringify({ type: 'deleteRoom', code: r.code }));
+        }
+      };
+      item.appendChild(del);
+    }
+
     el.appendChild(item);
   });
 }

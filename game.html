@@ -832,29 +832,11 @@ const voice = {
 };
 
 const VOICE_STUN = [
-  {
-    urls: "stun:stun.relay.metered.ca:80"
-  },
-  {
-    urls: "turn:global.relay.metered.ca:80",
-    username: "2ae95f2a491b80afcdf4d655",
-    credential: "KSVv3WWkEuvTlhag"
-  },
-  {
-    urls: "turn:global.relay.metered.ca:80?transport=tcp",
-    username: "2ae95f2a491b80afcdf4d655",
-    credential: "KSVv3WWkEuvTlhag"
-  },
-  {
-    urls: "turn:global.relay.metered.ca:443",
-    username: "2ae95f2a491b80afcdf4d655",
-    credential: "KSVv3WWkEuvTlhag"
-  },
-  {
-    urls: "turns:global.relay.metered.ca:443?transport=tcp",
-    username: "2ae95f2a491b80afcdf4d655",
-    credential: "KSVv3WWkEuvTlhag"
-  }
+  { urls: "stun:stun.relay.metered.ca:80" },
+  { urls: "turn:global.relay.metered.ca:80", username: "2ae95f2a491b80afcdf4d655", credential: "KSVv3WWkEuvTl hag" },
+  { urls: "turn:global.relay.metered.ca:80?transport=tcp", username: "2ae95f2a491b80afcdf4d655", credential: "KSVv3WWkEuvTl hag" },
+  { urls: "turn:global.relay.metered.ca:443", username: "2ae95f2a491b80afcdf4d655", credential: "KSVv3WWkEuvTl hag" },
+  { urls: "turns:global.relay.metered.ca:443?transport=tcp", username: "2ae95f2a491b80afcdf4d655", credential: "KSVv3WWkEuvTl hag" }
 ];
 
 function voiceAllowedByPhase() {
@@ -881,34 +863,34 @@ async function ensureLocalStream() {
 
 async function enableVoice() {
   if (!voiceAllowedByPhase()) return;
-  if (voice.initialized) return;
+  if (voice.initialized) {
+    voice.micOn = !voice.micOn;
+    if (voice.localStream) voice.localStream.getAudioTracks().forEach(t => { t.enabled = voice.micOn; });
+    render();
+    return;
+  }
   const stream = await ensureLocalStream();
   if (!stream) return;
   voice.initialized = true;
   voice.micOn = true;
-  voiceStatus = 'микрофон включён, соединения создаются...';
+  voiceStatus = 'микрофон включён';
   stream.getAudioTracks().forEach(t => { t.enabled = true; });
-  ensurePeers();
+  await attachLocalTracksToPeers();
+  if (voice.peers.size === 0) ensurePeers();
   render();
 }
 
 async function toggleMic() {
-  if (!voice.initialized) {
-    await enableVoice();
-    return;
-  }
+  if (!voice.initialized) { await enableVoice(); return; }
   voice.micOn = !voice.micOn;
-  if (voice.localStream) {
-    voice.localStream.getAudioTracks().forEach(t => { t.enabled = voice.micOn; });
-  }
+  if (voice.localStream) voice.localStream.getAudioTracks().forEach(t => { t.enabled = voice.micOn; });
   render();
 }
 
 function ensurePeers() {
   if (!state) return;
   for (let seat = 0; seat < 4; seat++) {
-    if (seat === mySeat) continue;
-    if (!state.seats[seat]) continue;
+    if (seat === mySeat || !state.seats[seat]) continue;
     if (voice.peers.has(seat)) continue;
     createPeer(seat, true);
   }
@@ -941,14 +923,13 @@ function createPeer(seat, isInitiator) {
   const pc = new RTCPeerConnection({ iceServers: VOICE_STUN });
   voice.peers.set(seat, pc);
 
+  const transceiver = pc.addTransceiver('audio', { direction: 'sendrecv' });
   if (voice.localStream) {
-    voice.localStream.getTracks().forEach(track => pc.addTrack(track, voice.localStream));
+    try { transceiver.sender.replaceTrack(voice.localStream.getAudioTracks()[0]); } catch {}
   }
 
   pc.onicecandidate = (e) => {
-    if (e.candidate) {
-      ws.send(JSON.stringify({ type: 'voice_ice', to: seat, candidate: e.candidate }));
-    }
+    if (e.candidate) ws.send(JSON.stringify({ type: 'voice_ice', to: seat, candidate: e.candidate }));
   };
 
   pc.ontrack = (e) => {
@@ -963,7 +944,7 @@ function createPeer(seat, isInitiator) {
       audio.style.display = 'none';
       document.body.appendChild(audio);
     }
-    audio.srcObject = e.streams[0];
+    audio.srcObject = e.streams[0] || new MediaStream([e.track]);
     const p = audio.play();
     if (p && p.catch) p.catch(() => {});
   };
@@ -974,10 +955,10 @@ function createPeer(seat, isInitiator) {
     if (st === 'connected') {
       voiceStatus = 'голос подключён';
     } else if (st === 'failed' || ice === 'failed') {
-      voiceStatus = 'голос: ошибка соединения, переподключаемся...';
+      voiceStatus = 'ошибка соединения, переподключаемся...';
       scheduleRetry(seat);
     } else if (st === 'disconnected' || ice === 'disconnected') {
-      voiceStatus = 'голос: соединение потеряно, переподключаемся...';
+      voiceStatus = 'соединение потеряно, переподключаемся...';
       scheduleRetry(seat);
     }
     render();
@@ -985,9 +966,7 @@ function createPeer(seat, isInitiator) {
   pc.onconnectionstatechange = onStateChange;
   pc.oniceconnectionstatechange = onStateChange;
 
-  if (isInitiator) {
-    makeOffer(seat, pc);
-  }
+  if (isInitiator) makeOffer(seat, pc);
   return pc;
 }
 
@@ -1024,49 +1003,62 @@ async function makeOffer(seat, pc) {
 
 async function handleVoiceSignal(msg) {
   const from = msg.from;
-
-  if (msg.type === 'voice_offer') {
-    voiceStatus = 'получен offer, отвечаем...';
-    render();
-    if (!voice.initialized) {
-      await enableVoice();
-    }
-    let pc = voice.peers.get(from);
-    if (!pc) {
-      pc = createPeer(from, false);
-    }
-    if (pc.signalingState === 'have-local-offer') return;
-    await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-    ws.send(JSON.stringify({ type: 'voice_answer', to: from, sdp: pc.localDescription }));
-    const pending = voice.pendingCandidates.get(from) || [];
-    for (const c of pending) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch {} }
-    voice.pendingCandidates.delete(from);
-    return;
-  }
-
-  if (msg.type === 'voice_answer') {
-    const pc = voice.peers.get(from);
-    if (!pc) return;
-    if (pc.signalingState !== 'have-local-offer') return;
-    await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-    const pending = voice.pendingCandidates.get(from) || [];
-    for (const c of pending) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch {} }
-    voice.pendingCandidates.delete(from);
-    return;
-  }
-
-  if (msg.type === 'voice_ice') {
-    const pc = voice.peers.get(from);
-    if (!pc) {
-      const arr = voice.pendingCandidates.get(from) || [];
-      arr.push(msg.candidate);
-      voice.pendingCandidates.set(from, arr);
+  try {
+    if (msg.type === 'voice_offer') {
+      voiceStatus = 'получен offer, отвечаем...';
+      render();
+      let pc = voice.peers.get(from);
+      if (!pc) pc = createPeer(from, false);
+      if (pc.signalingState === 'have-local-offer') return;
+      await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      ws.send(JSON.stringify({ type: 'voice_answer', to: from, sdp: pc.localDescription }));
+      const pending = voice.pendingCandidates.get(from) || [];
+      for (const c of pending) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch {} }
+      voice.pendingCandidates.delete(from);
       return;
     }
-    try { await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch {}
-    return;
+    if (msg.type === 'voice_answer') {
+      const pc = voice.peers.get(from);
+      if (!pc) return;
+      if (pc.signalingState !== 'have-local-offer') return;
+      await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+      const pending = voice.pendingCandidates.get(from) || [];
+      for (const c of pending) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch {} }
+      voice.pendingCandidates.delete(from);
+      return;
+    }
+    if (msg.type === 'voice_ice') {
+      const pc = voice.peers.get(from);
+      if (!pc) {
+        const arr = voice.pendingCandidates.get(from) || [];
+        arr.push(msg.candidate);
+        voice.pendingCandidates.set(from, arr);
+        return;
+      }
+      try { await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch {}
+      return;
+    }
+  } catch (e) {
+    console.warn('voice signal error', e);
+    voiceStatus = 'ошибка голоса: ' + e.message;
+    render();
+  }
+}
+
+async function attachLocalTracksToPeers() {
+  if (!voice.localStream) return;
+  const track = voice.localStream.getAudioTracks()[0];
+  if (!track) return;
+  for (const [seat, pc] of voice.peers.entries()) {
+    const senders = pc.getSenders();
+    const sender = senders.find(s => s.track === null || (s.track && s.track.kind === 'audio'));
+    if (sender) {
+      try { await sender.replaceTrack(track); } catch {}
+    } else {
+      try { pc.addTrack(track, voice.localStream); } catch {}
+    }
   }
 }
 

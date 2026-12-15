@@ -330,6 +330,8 @@ function openWsAndAuth(type, name, pass) {
       render();
     } else if (msg.type === 'left') {
       isConnecting = false;
+      state = null;
+      mySeat = -1;
       leaveGame();
     } else if (msg.type === 'error') {
       document.getElementById('lobbyMsg').textContent = msg.message;
@@ -512,10 +514,13 @@ function render() {
 
   const codeRow = document.getElementById('codeRow');
   let endBtn = '';
+  if (mySeat === s.ownerSeat && s.phase !== 'game_over') {
+    endBtn += ` <button class="btn small danger" onclick="deleteRoom()">Удалить комнату</button>`;
+  }
   if (s.phase === 'waiting') {
-    endBtn = ` <button class="btn small danger" onclick="leaveRoom()">Выйти</button>`;
+    endBtn += ` <button class="btn small" onclick="leaveRoom()">Выйти</button>`;
   } else if (mySeat === s.ownerSeat || s.seats.length <= 1) {
-    endBtn = ` <button class="btn small danger" onclick="endGame()">Завершить</button>`;
+    endBtn += ` <button class="btn small danger" onclick="endGame()">Завершить</button>`;
   }
   codeRow.innerHTML = `Комната: <b>${s.code}</b>
     <button class="btn small" onclick="copyCode('${s.code}')">Скопировать</button>${endBtn}`;
@@ -539,43 +544,58 @@ function render() {
     trickEl.appendChild(wrap);
   });
 
-  for (let i = 0; i < 4; i++) {
-    if (i === mySeat) continue;
-    const elName = document.getElementById('name' + i);
-    const elBadge = document.getElementById('badge' + i);
-    const elBacks = document.getElementById('backs' + i);
-    if (!elName) continue;
-    elName.textContent = s.seats[i]?.name || '—';
-    const p = s.seats[i];
+  // Сбрасываем все места
+  for (let pos = 1; pos <= 3; pos++) {
+    const seatEl = document.getElementById('seat' + pos);
+    if (!seatEl) continue;
+    seatEl.className = 'seat ' + ['', 'left', 'top', 'right'][pos];
+    document.getElementById('name' + pos).textContent = '—';
+    document.getElementById('badge' + pos).textContent = '';
+    document.getElementById('backs' + pos).innerHTML = '';
+  }
 
+  // Раскладываем игроков по относительным позициям
+  for (let absSeat = 0; absSeat < 4; absSeat++) {
+    if (absSeat === mySeat) continue;
+    const diff = (absSeat - mySeat + 4) % 4; // 1=left, 2=top, 3=right
+    const posEl = document.getElementById('seat' + diff);
+    if (!posEl) continue;
+    posEl.className = 'seat ' + ['', 'left', 'top', 'right'][diff];
+
+    const p = s.seats[absSeat];
+    const teamLabel = absSeat % 2 === 0 ? 'А' : 'Б';
+    document.getElementById('name' + diff).textContent =
+      p ? `${p.name} (${teamLabel})` : '—';
+
+    const badge = document.getElementById('badge' + diff);
     if (p && p.bid === 'hidden') {
-      elBadge.textContent = 'заказал ✓';
+      badge.textContent = 'заказал ✓';
     } else if (p && p.bid !== null) {
-      elBadge.innerHTML = `заказ: ${p.bid} · <span style="color:#7dd3a0">взял: ${p.tricks}</span>`;
+      badge.innerHTML = `заказ: ${p.bid} · <span style="color:#7dd3a0">взял: ${p.tricks}</span>`;
     } else {
-      elBadge.textContent = '';
+      badge.textContent = '';
     }
 
-    elBacks.innerHTML = '';
+    const backs = document.getElementById('backs' + diff);
+    backs.innerHTML = '';
     if (p) {
       for (let k = 0; k < p.cardsLeft; k++) {
         const cb = document.createElement('div');
         cb.className = 'card-back';
-        elBacks.appendChild(cb);
+        backs.appendChild(cb);
       }
     }
-    const seatEl = document.getElementById('seat' + i);
-    if (seatEl) seatEl.className = 'seat ' + seatPos(i);
   }
 
   const my = s.seats[mySeat];
   const myBadge = document.getElementById('mybadge');
+  const myTeamLabel = mySeat % 2 === 0 ? 'А' : 'Б';
   if (my && my.bid === 'hidden') {
-    myBadge.textContent = my.name + ' (вы) · заказали ✓';
+    myBadge.textContent = `${my.name} (вы) · команда ${myTeamLabel} · заказали ✓`;
   } else if (my && my.bid !== null) {
-    myBadge.innerHTML = `${my.name} (вы) · заказ: ${my.bid} · <span style="color:#7dd3a0">взяли: ${my.tricks}</span>`;
+    myBadge.innerHTML = `${my.name} (вы) · команда ${myTeamLabel} · заказ: ${my.bid} · <span style="color:#7dd3a0">взяли: ${my.tricks}</span>`;
   } else {
-    myBadge.textContent = my ? my.name + ' (вы)' : '';
+    myBadge.textContent = my ? `${my.name} (вы) · команда ${myTeamLabel}` : '';
   }
 
   const handEl = document.getElementById('hand');
@@ -701,6 +721,13 @@ function endGame() {
   if (!ws) return;
   if (confirm('Завершить игру досрочно?')) {
     ws.send(JSON.stringify({ type: 'endGame' }));
+  }
+}
+
+function deleteRoom() {
+  if (!ws) return;
+  if (confirm('Удалить комнату для всех игроков?')) {
+    ws.send(JSON.stringify({ type: 'deleteRoom' }));
   }
 }
 

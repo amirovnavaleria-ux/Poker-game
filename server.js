@@ -463,6 +463,25 @@ function recordStats(room) {
   });
 }
 
+// Удаляем отключённых игроков в фазе ожидания
+function cleanupDisconnectedWaiting(room) {
+  if (!room || room.phase !== 'waiting') return;
+  const before = room.players.length;
+  room.players = room.players.filter(p => p.connected);
+  if (room.players.length !== before) {
+    room.players.forEach((p, i) => { p.seat = i; });
+    if (room.players.length === 0) {
+      rooms.delete(room.code);
+      broadcastRoomList();
+      return;
+    }
+    if (room.ownerSeat >= room.players.length) {
+      room.ownerSeat = 0;
+    }
+    broadcast(room);
+  }
+}
+
 wss.on('connection', (ws) => {
   let player = null;
   let room = null;
@@ -522,6 +541,9 @@ wss.on('connection', (ws) => {
       if (!rooms.has(code)) rooms.set(code, makeRoom(code));
       room = rooms.get(code);
       ws._inLobby = false;
+
+      // убираем отключённых в фазе ожидания
+      cleanupDisconnectedWaiting(room);
 
       const existing = room.players.find(p => p.name === authName);
       if (existing) {
@@ -671,18 +693,23 @@ wss.on('connection', (ws) => {
       player.connected = false;
       broadcast(room);
 
-      if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
-      player.disconnectTimer = setTimeout(() => {
-        if (!player.connected && room) {
-          const idx = room.players.findIndex(p => p === player);
-          if (idx !== -1) {
-            room.players.splice(idx, 1);
-            room.players.forEach((p, i) => { p.seat = i; });
-            broadcast(room);
-            if (room.players.length === 0) rooms.delete(room.code);
+      // В фазе ожидания — удаляем сразу, не ждём 2 минуты
+      if (room.phase === 'waiting') {
+        cleanupDisconnectedWaiting(room);
+      } else {
+        if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+        player.disconnectTimer = setTimeout(() => {
+          if (!player.connected && room) {
+            const idx = room.players.findIndex(p => p === player);
+            if (idx !== -1) {
+              room.players.splice(idx, 1);
+              room.players.forEach((p, i) => { p.seat = i; });
+              broadcast(room);
+              if (room.players.length === 0) rooms.delete(room.code);
+            }
           }
-        }
-      }, 120000);
+        }, 120000);
+      }
     }
   });
 });

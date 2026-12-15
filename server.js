@@ -45,7 +45,12 @@ const server = http.createServer((req, res) => {
     const name = new URL(req.url, 'http://x').searchParams.get('name') || '';
     const u = users[name] || {};
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ games: u.games || 0, wins: u.wins || 0, points: u.points || 0 }));
+    res.end(JSON.stringify({
+      games: u.games || 0,
+      wins: u.wins || 0,
+      points: u.points || 0,
+      coins: u.coins || 0
+    }));
     return;
   }
 
@@ -62,6 +67,7 @@ const server = http.createServer((req, res) => {
       games: u.games || 0,
       wins: u.wins || 0,
       points: u.points || 0,
+      coins: u.coins || 0,
       created: u.created || 0
     })).sort((a, b) => b.points - a.points);
 
@@ -73,6 +79,7 @@ const server = http.createServer((req, res) => {
           <td>${p.games}</td>
           <td>${p.wins}</td>
           <td>${p.points}</td>
+          <td>${p.coins}</td>
           <td>${p.created ? new Date(p.created).toLocaleString('ru-RU') : '—'}</td>
         </tr>`).join('');
 
@@ -94,7 +101,7 @@ const server = http.createServer((req, res) => {
         <div>Партий началось: <b>${globalStats.totalGames}</b></div>
       </div>
       <table>
-        <tr><th>Имя</th><th>Игр</th><th>Побед</th><th>Очков</th><th>Регистрация</th></tr>
+        <tr><th>Имя</th><th>Игр</th><th>Побед</th><th>Очков</th><th>Монет</th><th>Регистрация</th></tr>
         ${rows}
       </table>
       </body></html>`;
@@ -196,7 +203,8 @@ function makeRoom(code) {
     turnTimer: null,
     chat: [],
     finished: false,
-    started: false
+    started: false,
+    paid: false
   };
 }
 
@@ -476,7 +484,7 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'auth_error', message: 'Имя уже занято' }));
         return;
       }
-      users[name] = { pass, games: 0, wins: 0, points: 0, created: Date.now() };
+      users[name] = { pass, games: 0, wins: 0, points: 0, coins: 30, created: Date.now() };
       saveJson(USERS_FILE, users);
       authName = name;
       ws.send(JSON.stringify({ type: 'auth_ok', name }));
@@ -533,9 +541,6 @@ wss.on('connection', (ws) => {
         return;
       }
 
-      globalStats.totalJoins = (globalStats.totalJoins || 0) + 1;
-      saveJson(STATS_FILE, globalStats);
-
       const seat = room.players.length;
       player = {
         id: data.id || Math.random().toString(36).slice(2),
@@ -556,13 +561,23 @@ wss.on('connection', (ws) => {
       }
 
       if (room.players.length === 4) {
-        room.dealer = Math.floor(Math.random() * 4);
-        room.finished = false;
-        if (!room.started) {
-          room.started = true;
+        if (!room.paid) {
+          const owner = room.players[room.ownerSeat];
+          const u = users[owner.name];
+          if (!u || (u.coins || 0) < 1) {
+            ws.send(JSON.stringify({ type: 'error', message: 'У создателя комнаты недостаточно монет' }));
+            room.players.pop();
+            return;
+          }
+          u.coins = (u.coins || 0) - 1;
+          saveJson(USERS_FILE, users);
+          room.paid = true;
+          globalStats.totalJoins = (globalStats.totalJoins || 0) + 1;
           globalStats.totalGames = (globalStats.totalGames || 0) + 1;
           saveJson(STATS_FILE, globalStats);
         }
+        room.dealer = Math.floor(Math.random() * 4);
+        room.finished = false;
         startRound(room);
       } else {
         broadcast(room);

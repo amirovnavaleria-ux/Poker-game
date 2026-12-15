@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 
+const ADMIN_KEY = 'tyva_admin_2026';
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.json': 'application/manifest+json; charset=utf-8',
@@ -13,25 +15,27 @@ const MIME = {
 };
 
 const USERS_FILE = path.join(__dirname, 'users.json');
+const STATS_FILE = path.join(__dirname, 'stats.json');
 
-function loadUsers() {
+function loadJson(file, fallback) {
   try {
-    const data = fs.readFileSync(USERS_FILE, 'utf8');
-    return JSON.parse(data || '{}');
+    const data = fs.readFileSync(file, 'utf8');
+    return JSON.parse(data || JSON.stringify(fallback));
   } catch {
-    return {};
+    return fallback;
   }
 }
 
-function saveUsers(users) {
+function saveJson(file, obj) {
   try {
-    fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
+    fs.writeFileSync(file, JSON.stringify(obj, null, 2));
   } catch (e) {
-    console.error('Ошибка сохранения users.json', e);
+    console.error('Ошибка сохранения', file, e);
   }
 }
 
-const users = loadUsers();
+const users = loadJson(USERS_FILE, {});
+const globalStats = loadJson(STATS_FILE, { totalJoins: 0, totalGames: 0 });
 
 const server = http.createServer((req, res) => {
   let urlPath = (req.url || '/').split('?')[0];
@@ -42,6 +46,71 @@ const server = http.createServer((req, res) => {
     const u = users[name] || {};
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ games: u.games || 0, wins: u.wins || 0, points: u.points || 0 }));
+    return;
+  }
+
+  if (urlPath === '/admin') {
+    const key = new URL(req.url, 'http://x').searchParams.get('key') || '';
+    if (key !== ADMIN_KEY) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Доступ запрещён');
+      return;
+    }
+
+    const list = Object.entries(users).map(([name, u]) => ({
+      name,
+      games: u.games || 0,
+      wins: u.wins || 0,
+      points: u.points || 0,
+      created: u.created || 0
+    })).sort((a, b) => b.points - a.points);
+
+    const accept = req.headers.accept || '';
+    if (accept.includes('text/html')) {
+      const rows = list.map(p => `
+        <tr>
+          <td>${escapeHtml(p.name)}</td>
+          <td>${p.games}</td>
+          <td>${p.wins}</td>
+          <td>${p.points}</td>
+          <td>${p.created ? new Date(p.created).toLocaleString('ru-RU') : '—'}</td>
+        </tr>`).join('');
+
+      const html = `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Админ — Тыва Покер</title>
+      <style>
+        body { font-family: Arial; background: #0a1226; color: #fff; padding: 16px; }
+        h1 { color: #c9a227; }
+        .box { background: rgba(255,255,255,0.08); padding: 12px; border-radius: 10px; margin-bottom: 14px; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { padding: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left; }
+        th { color: #c9a227; }
+      </style></head><body>
+      <h1>Админ-панель «Тыва Покер♠️»</h1>
+      <div class="box">
+        <div>Зарегистрировано: <b>${list.length}</b></div>
+        <div>Входов в комнаты (всего): <b>${globalStats.totalJoins}</b></div>
+        <div>Партий началось: <b>${globalStats.totalGames}</b></div>
+      </div>
+      <table>
+        <tr><th>Имя</th><th>Игр</th><th>Побед</th><th>Очков</th><th>Регистрация</th></tr>
+        ${rows}
+      </table>
+      </body></html>`;
+
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(html);
+      return;
+    }
+
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({
+      registered: list.length,
+      totalJoins: globalStats.totalJoins,
+      totalGames: globalStats.totalGames,
+      players: list
+    }, null, 2));
     return;
   }
 
@@ -67,6 +136,10 @@ const server = http.createServer((req, res) => {
     res.end(data);
   });
 });
+
+function escapeHtml(str) {
+  return String(str).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
 
 const wss = new WebSocketServer({ server });
 
@@ -122,7 +195,8 @@ function makeRoom(code) {
     timers: [],
     turnTimer: null,
     chat: [],
-    finished: false
+    finished: false,
+    started: false
   };
 }
 
@@ -377,7 +451,7 @@ function recordStats(room) {
     const isTeamA = (i === 0 || i === 2);
     const won = isTeamA ? teamA >= teamB : teamB > teamA;
     if (won) u.wins = (u.wins || 0) + 1;
-    saveUsers(users);
+    saveJson(USERS_FILE, users);
   });
 }
 
@@ -403,7 +477,7 @@ wss.on('connection', (ws) => {
         return;
       }
       users[name] = { pass, games: 0, wins: 0, points: 0, created: Date.now() };
-      saveUsers(users);
+      saveJson(USERS_FILE, users);
       authName = name;
       ws.send(JSON.stringify({ type: 'auth_ok', name }));
       return;
@@ -459,6 +533,9 @@ wss.on('connection', (ws) => {
         return;
       }
 
+      globalStats.totalJoins = (globalStats.totalJoins || 0) + 1;
+      saveJson(STATS_FILE, globalStats);
+
       const seat = room.players.length;
       player = {
         id: data.id || Math.random().toString(36).slice(2),
@@ -481,6 +558,11 @@ wss.on('connection', (ws) => {
       if (room.players.length === 4) {
         room.dealer = Math.floor(Math.random() * 4);
         room.finished = false;
+        if (!room.started) {
+          room.started = true;
+          globalStats.totalGames = (globalStats.totalGames || 0) + 1;
+          saveJson(STATS_FILE, globalStats);
+        }
         startRound(room);
       } else {
         broadcast(room);

@@ -855,9 +855,8 @@ async function toggleMic() {
   if (!voice.initialized) {
     voice.initialized = true;
     ensurePeers();
-  } else {
-    await attachLocalTracksToPeers();
   }
+  await attachLocalTracksToPeers();
   render();
 }
 
@@ -935,10 +934,12 @@ async function attachLocalTracksToPeers() {
     const hasAudioSender = senders.some(s => s.track && s.track.kind === 'audio');
     if (!hasAudioSender) {
       voice.localStream.getTracks().forEach(track => pc.addTrack(track, voice.localStream));
-      if (mySeat < seat) {
+      try {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         ws.send(JSON.stringify({ type: 'voice_offer', to: seat, sdp: pc.localDescription }));
+      } catch (e) {
+        console.warn('renegotiation failed', e);
       }
     }
   }
@@ -948,10 +949,14 @@ async function handleVoiceSignal(msg) {
   const from = msg.from;
 
   if (msg.type === 'voice_offer') {
-    if (!voice.initialized) {
-      voice.initialized = true;
+    voice.initialized = true;
+    let pc = voice.peers.get(from);
+    if (!pc) {
+      pc = createPeer(from, false);
     }
-    const pc = createPeer(from, false);
+    if (pc.signalingState === 'have-local-offer') {
+      return;
+    }
     await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);

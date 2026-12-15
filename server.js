@@ -225,6 +225,8 @@ function addTimer(room, fn, ms) {
 }
 
 function broadcast(room) {
+  const allBidsIn = room.phase === 'playing' || room.phase === 'scoring' || room.phase === 'game_over';
+
   for (const p of room.players) {
     if (p.ws && p.ws.readyState === 1) {
       p.ws.send(JSON.stringify({
@@ -236,14 +238,14 @@ function broadcast(room) {
         dealer: room.dealer,
         trick: room.trick,
         leadSuit: room.leadSuit,
-        bids: room.phase === 'bidding' ? [null, null, null, null] : room.bids,
+        bids: allBidsIn ? room.bids : [null, null, null, null],
         trickCounts: room.trickCounts,
         scores: room.scores,
         seats: room.players.map(pl => ({
           seat: pl.seat,
           name: pl.name,
           connected: pl.connected,
-          bid: pl.bid,
+          bid: allBidsIn ? pl.bid : (pl.bid !== null ? 'hidden' : null),
           tricks: pl.tricks,
           cardsLeft: pl.hand.length
         })),
@@ -463,23 +465,19 @@ function recordStats(room) {
   });
 }
 
-// Удаляем отключённых игроков в фазе ожидания
-function cleanupDisconnectedWaiting(room) {
-  if (!room || room.phase !== 'waiting') return;
-  const before = room.players.length;
-  room.players = room.players.filter(p => p.connected);
-  if (room.players.length !== before) {
-    room.players.forEach((p, i) => { p.seat = i; });
-    if (room.players.length === 0) {
-      rooms.delete(room.code);
-      broadcastRoomList();
-      return;
-    }
-    if (room.ownerSeat >= room.players.length) {
-      room.ownerSeat = 0;
-    }
+function removePlayerFromRoom(room, player) {
+  if (!room || !player) return;
+  const idx = room.players.findIndex(p => p === player);
+  if (idx === -1) return;
+  room.players.splice(idx, 1);
+  room.players.forEach((p, i) => { p.seat = i; });
+  if (room.players.length === 0) {
+    rooms.delete(room.code);
+  } else {
+    if (room.ownerSeat >= room.players.length) room.ownerSeat = 0;
     broadcast(room);
   }
+  broadcastRoomList();
 }
 
 wss.on('connection', (ws) => {
@@ -541,9 +539,6 @@ wss.on('connection', (ws) => {
       if (!rooms.has(code)) rooms.set(code, makeRoom(code));
       room = rooms.get(code);
       ws._inLobby = false;
-
-      // убираем отключённых в фазе ожидания
-      cleanupDisconnectedWaiting(room);
 
       const existing = room.players.find(p => p.name === authName);
       if (existing) {
@@ -658,18 +653,11 @@ wss.on('connection', (ws) => {
 
     if (data.type === 'leave') {
       if (!room || !player) return;
-      const idx = room.players.findIndex(p => p === player);
-      if (idx !== -1) {
-        room.players.splice(idx, 1);
-        room.players.forEach((p, i) => { p.seat = i; });
-        broadcast(room);
-        if (room.players.length === 0) rooms.delete(room.code);
-      }
+      removePlayerFromRoom(room, player);
       player = null;
       room = null;
       ws._inLobby = true;
       ws.send(JSON.stringify({ type: 'left' }));
-      broadcastRoomList();
       return;
     }
 
@@ -693,23 +681,13 @@ wss.on('connection', (ws) => {
       player.connected = false;
       broadcast(room);
 
-      // В фазе ожидания — удаляем сразу, не ждём 2 минуты
-      if (room.phase === 'waiting') {
-        cleanupDisconnectedWaiting(room);
-      } else {
-        if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
-        player.disconnectTimer = setTimeout(() => {
-          if (!player.connected && room) {
-            const idx = room.players.findIndex(p => p === player);
-            if (idx !== -1) {
-              room.players.splice(idx, 1);
-              room.players.forEach((p, i) => { p.seat = i; });
-              broadcast(room);
-              if (room.players.length === 0) rooms.delete(room.code);
-            }
-          }
-        }, 120000);
-      }
+      const timeout = room.phase === 'waiting' ? 60000 : 120000;
+      if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+      player.disconnectTimer = setTimeout(() => {
+        if (!player.connected && room) {
+          removePlayerFromRoom(room, player);
+        }
+      }, timeout);
     }
   });
 });

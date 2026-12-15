@@ -589,6 +589,11 @@ wss.on('connection', (ws) => {
       }
 
       if (room.players.length === 4) {
+        if (room.phase !== 'waiting') {
+          // Раунд уже идёт — не перезапускаем, просто рассылаем состояние
+          broadcast(room);
+          return;
+        }
         if (!room.paid) {
           const owner = room.players[room.ownerSeat];
           const u = users[owner.name];
@@ -712,13 +717,15 @@ wss.on('connection', (ws) => {
       player.connected = false;
       broadcast(room);
 
-      const timeout = room.phase === 'waiting' ? 60000 : 120000;
-      if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
-      player.disconnectTimer = setTimeout(() => {
-        if (!player.connected && room) {
-          removePlayerFromRoom(room, player);
-        }
-      }, timeout);
+      // В активной игре не удаляем — автотаймер хода сыграет за него (60 сек)
+      if (room.phase === 'waiting' || room.phase === 'game_over') {
+        if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+        player.disconnectTimer = setTimeout(() => {
+          if (!player.connected && room) {
+            removePlayerFromRoom(room, player);
+          }
+        }, 60000);
+      }
     }
   });
 });

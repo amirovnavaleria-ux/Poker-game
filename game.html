@@ -837,22 +837,22 @@ const VOICE_STUN = [
   {
     urls: "turn:global.relay.metered.ca:80",
     username: "2ae95f2a491b80afcdf4d655",
-    credential: "KSVv3WWkEuvTlhag"
+    credential: "KSVv3WWkEuvTl hag"
   },
   {
     urls: "turn:global.relay.metered.ca:80?transport=tcp",
     username: "2ae95f2a491b80afcdf4d655",
-    credential: "KSVv3WWkEuvTlhag"
+    credential: "KSVv3WWkEuvTl hag"
   },
   {
     urls: "turn:global.relay.metered.ca:443",
     username: "2ae95f2a491b80afcdf4d655",
-    credential: "KSVv3WWkEuvTlhag"
+    credential: "KSVv3WWkEuvTl hag"
   },
   {
     urls: "turns:global.relay.metered.ca:443?transport=tcp",
     username: "2ae95f2a491b80afcdf4d655",
-    credential: "KSVv3WWkEuvTlhag"
+    credential: "KSVv3WWkEuvTl hag"
   }
 ];
 
@@ -909,7 +909,9 @@ function ensurePeers() {
     if (seat === mySeat) continue;
     if (!state.seats[seat]) continue;
     if (voice.peers.has(seat)) continue;
-    createPeer(seat, true);
+    if (mySeat < seat) {
+      createPeer(seat, true);
+    }
   }
 }
 

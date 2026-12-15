@@ -541,7 +541,7 @@ function render() {
       }
     }
   }
-  if (voiceAllowedByPhase()) {
+  if (voiceAllowedByPhase() && voice.initialized) {
     ensurePeers();
   }
 
@@ -573,7 +573,11 @@ function render() {
 
   let voiceBtn = '';
   if (s.phase !== 'game_over') {
-    voiceBtn = ` <button class="btn small ${voice.micOn ? 'gold' : ''}" onclick="toggleMic()">${voice.micOn ? '🎤 Микрофон вкл' : '🎤 Включить микрофон'}</button>`;
+    if (voice.initialized) {
+      voiceBtn = ` <button class="btn small ${voice.micOn ? 'gold' : ''}" onclick="toggleMic()">${voice.micOn ? '🎤 Микрофон вкл' : '🎤 Микрофон выкл'}</button>`;
+    } else {
+      voiceBtn = ` <button class="btn small" onclick="enableVoice()">🔊 Включить голос</button>`;
+    }
   }
 
   codeRow.innerHTML = `Комната: <b>${s.code}</b>
@@ -813,7 +817,7 @@ function deleteRoom() {
   }
 }
 
-// ================== ГОЛОС (WebRTC, без renegotiation) ==================
+// ================== ГОЛОС (WebRTC) ==================
 const voice = {
   initialized: false,
   micOn: false,
@@ -848,17 +852,29 @@ async function ensureLocalStream() {
   }
 }
 
-async function toggleMic() {
+// Первое включение голоса (по кнопке или автоматически по первому тапу)
+async function enableVoice() {
   if (!voiceAllowedByPhase()) return;
+  if (voice.initialized) return;
   const stream = await ensureLocalStream();
   if (!stream) return;
-  voice.micOn = !voice.micOn;
-  stream.getAudioTracks().forEach(t => { t.enabled = voice.micOn; });
+  voice.initialized = true;
+  voice.micOn = true;
+  stream.getAudioTracks().forEach(t => { t.enabled = true; });
+  ensurePeers();
+  render();
+}
+
+// Mute/unmute
+async function toggleMic() {
   if (!voice.initialized) {
-    voice.initialized = true;
-    ensurePeers();
+    await enableVoice();
+    return;
   }
-  await attachLocalTracksToPeers();
+  voice.micOn = !voice.micOn;
+  if (voice.localStream) {
+    voice.localStream.getAudioTracks().forEach(t => { t.enabled = voice.micOn; });
+  }
   render();
 }
 
@@ -868,11 +884,7 @@ function ensurePeers() {
     if (seat === mySeat) continue;
     if (!state.seats[seat]) continue;
     if (voice.peers.has(seat)) continue;
-    if (mySeat < seat) {
-      createPeer(seat, true);
-    } else {
-      createPeer(seat, false);
-    }
+    createPeer(seat, mySeat < seat);
   }
 }
 
@@ -898,11 +910,8 @@ function createPeer(seat, isInitiator) {
   const pc = new RTCPeerConnection({ iceServers: VOICE_STUN });
   voice.peers.set(seat, pc);
 
-  const transceiver = pc.addTransceiver('audio', { direction: 'sendrecv' });
-  voice.senders.set(seat, transceiver.sender);
-
-  if (voice.localStream && voice.localStream.getAudioTracks()[0]) {
-    transceiver.sender.replaceTrack(voice.localStream.getAudioTracks()[0]).catch(() => {});
+  if (voice.localStream) {
+    voice.localStream.getTracks().forEach(track => pc.addTrack(track, voice.localStream));
   }
 
   pc.onicecandidate = (e) => {
@@ -933,30 +942,19 @@ function createPeer(seat, isInitiator) {
   return pc;
 }
 
-async function attachLocalTracksToPeers() {
-  if (!voice.localStream) return;
-  const track = voice.localStream.getAudioTracks()[0];
-  if (!track) return;
-  for (const [seat] of voice.peers.entries()) {
-    const sender = voice.senders.get(seat);
-    if (sender) {
-      try { await sender.replaceTrack(track); } catch (e) { console.warn('replaceTrack failed', e); }
-    }
-  }
-}
-
 async function handleVoiceSignal(msg) {
   const from = msg.from;
 
   if (msg.type === 'voice_offer') {
-    voice.initialized = true;
+    // Если мы ещё не инициализированы — получаем микрофон автоматически
+    if (!voice.initialized) {
+      await enableVoice();
+    }
     let pc = voice.peers.get(from);
     if (!pc) {
       pc = createPeer(from, false);
     }
-    if (pc.signalingState === 'have-local-offer') {
-      return;
-    }
+    if (pc.signalingState === 'have-local-offer') return;
     await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
@@ -989,6 +987,13 @@ async function handleVoiceSignal(msg) {
     return;
   }
 }
+
+// Автозапуск голоса при первом тапе/клике по странице в комнате
+document.addEventListener('click', () => {
+  if (state && !voice.initialized && voiceAllowedByPhase()) {
+    enableVoice();
+  }
+});
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});

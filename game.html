@@ -1,4 +1,255 @@
-t" placeholder="Написать..." maxlength="200"
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Тыва Покер♠️</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1a2a4a">
+<link rel="apple-touch-icon" href="/icon.svg">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: radial-gradient(circle at center, #1a2a4a 0%, #0a1226 100%);
+    color: #fff;
+    min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 8px; overflow-x: hidden;
+  }
+  h1 { font-size: 22px; margin: 4px 0; letter-spacing: 1px; }
+  .panel {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    margin-top: 20px; width: 100%; max-width: 340px;
+  }
+  input {
+    padding: 10px; border-radius: 8px; border: none; font-size: 16px;
+    width: 100%; text-align: center;
+  }
+  .btn {
+    background: #2e8b57; color: #fff; border: none;
+    padding: 10px 18px; border-radius: 8px; font-size: 16px; cursor: pointer;
+    width: 100%;
+  }
+  .btn.small { padding: 6px 12px; font-size: 13px; width: auto; }
+  .btn.danger { background: #8b2e2e; }
+  .btn.gold { background: #c9a227; color: #111; }
+  .row { display: flex; gap: 8px; width: 100%; }
+  .row input { flex: 1; }
+
+  .profile {
+    margin-top: 10px; padding: 10px 14px; border-radius: 12px;
+    background: rgba(0,0,0,0.35); width: 100%; max-width: 340px;
+    font-size: 14px; text-align: left;
+  }
+  .profile h3 { margin-bottom: 6px; color: #c9a227; }
+  .profile .stat { margin-bottom: 3px; }
+
+  .rooms-box {
+    margin-top: 10px; padding: 10px 14px; border-radius: 12px;
+    background: rgba(0,0,0,0.35); width: 100%; max-width: 340px;
+    font-size: 14px;
+  }
+  .rooms-box h3 { margin-bottom: 6px; color: #c9a227; }
+  .room-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,0.06);
+    margin-bottom: 4px;
+  }
+  .room-item .code { font-weight: bold; }
+  .room-item .cnt { opacity: 0.8; font-size: 12px; }
+  .room-item button {
+    background: #2e8b57; color: #fff; border: none;
+    padding: 4px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;
+  }
+
+  .scoreboard {
+    display: flex; gap: 16px; font-size: 14px;
+    background: rgba(0,0,0,0.35); padding: 6px 14px; border-radius: 20px; margin-bottom: 6px;
+  }
+  .teamA { color: #7dd3a0; }
+  .teamB { color: #f0a5a5; }
+  .round { font-size: 13px; opacity: 0.85; margin-bottom: 4px; text-align: center; }
+  .code-row {
+    display: flex; align-items: center; gap: 6px; font-size: 13px;
+    margin-bottom: 4px; flex-wrap: wrap; justify-content: center;
+  }
+  .table-wrap { position: relative; width: 100%; max-width: 420px; height: 420px; margin: 0 auto; }
+  .table {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 280px; height: 280px;
+    background: radial-gradient(circle, #1e3a6e 0%, #12264a 100%);
+    border: 5px solid #c9a227; border-radius: 50%;
+    box-shadow: 0 0 30px rgba(0,0,0,0.6), inset 0 0 30px rgba(0,0,0,0.4);
+  }
+  .trick {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: flex-end;
+    width: 250px;
+  }
+  .trick-card { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .trick-card .who {
+    font-size: 11px; padding: 1px 6px; border-radius: 8px;
+    background: rgba(0,0,0,0.45); white-space: nowrap;
+  }
+  .trick-card .who.partner { color: #7dd3a0; }
+  .trick-card .who.enemy { color: #f0a5a5; }
+  .trick-card .who.you { color: #c9a227; }
+
+  .seat { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .seat .name { font-size: 12px; background: rgba(0,0,0,0.45); padding: 2px 8px; border-radius: 10px; }
+  .seat .badge {
+    font-size: 12px; font-weight: bold;
+    background: rgba(201,162,39,0.25); border: 1px solid #c9a227;
+    padding: 2px 8px; border-radius: 10px; min-height: 18px;
+  }
+  .seat.top { top: 0; left: 50%; transform: translateX(-50%); }
+  .seat.left { left: 0; top: 50%; transform: translateY(-50%); }
+  .seat.right { right: 0; top: 50%; transform: translateY(-50%); }
+  .mybadge {
+    font-size: 13px; font-weight: bold;
+    background: rgba(201,162,39,0.25); border: 1px solid #c9a227;
+    padding: 3px 12px; border-radius: 12px; margin-top: 4px; text-align: center;
+  }
+  .card-backs { display: flex; }
+  .card-backs .card-back { margin-left: -14px; }
+  .card-backs .card-back:first-child { margin-left: 0; }
+  .card-back {
+    width: 26px; height: 38px;
+    background: repeating-linear-gradient(45deg, #2e5c9e, #2e5c9e 4px, #1e3f73 4px, #1e3f73 8px);
+    border-radius: 5px; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+  }
+  .hand { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+  .card {
+    background: #fff; color: #111; border-radius: 9px;
+    width: 46px; height: 66px;
+    position: relative; box-shadow: 0 3px 10px rgba(0,0,0,0.55);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: bold; user-select: none; transition: transform 0.1s; overflow: hidden;
+  }
+  .card.red { color: #c0392b; }
+  .card .corner {
+    position: absolute; top: 3px; left: 4px;
+    display: flex; flex-direction: column; align-items: center;
+    line-height: 1; font-size: 13px;
+  }
+  .card .corner .suit { font-size: 11px; margin-top: -1px; }
+  .card .center-suit { font-size: 30px; opacity: 0.95; }
+  .card.playable { cursor: pointer; }
+  .card.playable:active { transform: scale(1.1); }
+  .trick .card { width: 42px; height: 60px; }
+  .trick .card .corner { font-size: 12px; }
+  .trick .card .center-suit { font-size: 26px; }
+
+  .bids { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+  .bids button {
+    background: #c9a227; color: #111; border: none;
+    padding: 10px 14px; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer;
+  }
+  .msg { margin-top: 8px; font-size: 14px; text-align: center; min-height: 20px; }
+
+  table.results {
+    margin-top: 8px; border-collapse: collapse; font-size: 13px;
+    background: rgba(0,0,0,0.35); border-radius: 8px; overflow: hidden;
+  }
+  table.results th, table.results td { padding: 4px 10px; text-align: center; border-bottom: 1px solid rgba(255,255,255,0.1); }
+  table.results th { background: rgba(201,162,39,0.25); }
+
+  .final-card {
+    margin-top: 16px; padding: 18px 22px; border-radius: 14px;
+    background: rgba(0,0,0,0.45); border: 2px solid #c9a227;
+    text-align: center; max-width: 320px;
+  }
+  .final-card h2 { font-size: 20px; margin-bottom: 8px; color: #f0c674; }
+  .final-card p { font-size: 15px; margin-bottom: 10px; }
+  .final-card .winner { font-size: 18px; font-weight: bold; color: #7dd3a0; }
+
+  .chat-wrap {
+    width: 100%; max-width: 420px; margin-top: 10px;
+    background: rgba(0,0,0,0.35); border-radius: 10px; padding: 8px;
+  }
+  .chat-log {
+    max-height: 110px; overflow-y: auto; font-size: 13px; margin-bottom: 6px;
+    line-height: 1.35;
+  }
+  .chat-log .m { margin-bottom: 3px; word-break: break-word; }
+  .chat-log .m b { color: #c9a227; }
+  .chat-input { display: flex; gap: 6px; }
+  .chat-input input { flex: 1; width: auto; text-align: left; padding: 8px; font-size: 14px; }
+  .chat-input button {
+    background: #2e8b57; color: #fff; border: none; padding: 8px 12px;
+    border-radius: 8px; font-size: 14px; cursor: pointer;
+  }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Тыва Покер♠️</h1>
+
+<div class="panel" id="authPanel">
+  <input id="authName" placeholder="Ваше имя" maxlength="14">
+  <input id="authPass" type="password" placeholder="Пароль" maxlength="30">
+  <button class="btn" onclick="doRegister()">Зарегистрироваться</button>
+  <button class="btn gold" onclick="doLogin()">Войти</button>
+  <div class="msg" id="authMsg"></div>
+</div>
+
+<div class="panel hidden" id="lobbyPanel">
+  <div class="profile" id="profileBox"></div>
+  <button class="btn" onclick="createRoom()">Создать комнату</button>
+  <div class="row">
+    <input id="codeInput" placeholder="Код комнаты" maxlength="8">
+    <button class="btn small" onclick="joinRoomByCode()">Войти</button>
+  </div>
+  <div class="msg" id="lobbyMsg"></div>
+
+  <div class="rooms-box">
+    <h3>Активные комнаты</h3>
+    <div id="roomsList">Пока нет активных комнат</div>
+  </div>
+
+  <button class="btn small danger" onclick="logout()">Выйти из аккаунта</button>
+</div>
+
+<div id="gamePanel" class="hidden" style="width:100%; display:flex; flex-direction:column; align-items:center;">
+  <div class="scoreboard">
+    <span class="teamA">Команда А: <b id="scoreA">0</b></span>
+    <span class="teamB">Команда Б: <b id="scoreB">0</b></span>
+  </div>
+  <div class="round" id="roundInfo">Ожидание игроков...</div>
+  <div class="code-row" id="codeRow"></div>
+
+  <div class="table-wrap">
+    <div class="table"></div>
+    <div class="seat top" id="seat2">
+      <div class="name" id="name2">—</div>
+      <div class="badge" id="badge2"></div>
+      <div class="card-backs" id="backs2"></div>
+    </div>
+    <div class="seat left" id="seat1">
+      <div class="name" id="name1">—</div>
+      <div class="badge" id="badge1"></div>
+      <div class="card-backs" id="backs1"></div>
+    </div>
+    <div class="seat right" id="seat3">
+      <div class="name" id="name3">—</div>
+      <div class="badge" id="badge3"></div>
+      <div class="card-backs" id="backs3"></div>
+    </div>
+    <div class="trick" id="trick"></div>
+  </div>
+
+  <div class="mybadge" id="mybadge"></div>
+  <div class="hand" id="hand"></div>
+  <div class="bids" id="bids"></div>
+  <div class="msg" id="msg"></div>
+  <div id="nextArea"></div>
+
+  <div class="chat-wrap">
+    <div class="chat-log" id="chatLog"></div>
+    <div class="chat-input">
+      <input id="chatInput" placeholder="Написать..." maxlength="200"
         onkeydown="if(event.key==='Enter') sendChat()">
       <button onclick="sendChat()">Отправить</button>
     </div>
@@ -76,7 +327,6 @@ function openWsAndAuth(type, name, pass) {
           ws.send(JSON.stringify({ type: 'join', name: myName, code: act.code }));
         }
       } else if (myCode) {
-        // Вернулись в комнату после обрыва
         ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
       }
     } else if (msg.type === 'auth_error') {
@@ -275,11 +525,9 @@ function render() {
   const s = state;
   if (!s) return;
 
-  // Голос только в игровых фазах — если вышли из игры, глушим
   if (!voiceAllowedByPhase() && voice.initialized) {
     stopVoice();
   }
-  // Если кто-то вышел из комнаты — закрываем с ним соединение
   if (voice.initialized) {
     for (const seat of Array.from(voice.peers.keys())) {
       const stillThere = s.seats.some(p => p && p.seat === seat);
@@ -289,6 +537,16 @@ function render() {
         voice.peers.delete(seat);
         const audio = document.getElementById('voiceAudio_' + seat);
         if (audio) audio.remove();
+      }
+    }
+  }
+  if (voice.initialized && voiceAllowedByPhase()) {
+    for (let seat = 0; seat < 4; seat++) {
+      if (seat === mySeat) continue;
+      if (!s.seats[seat]) continue;
+      if (!voice.peers.has(seat)) {
+        if (mySeat < seat) createPeer(seat, true);
+        else createPeer(seat, false);
       }
     }
   }
@@ -320,7 +578,7 @@ function render() {
   }
 
   let voiceBtn = '';
-  if (s.phase === 'bidding' || s.phase === 'playing' || s.phase === 'scoring') {
+  if (s.phase !== 'game_over') {
     voiceBtn = ` <button class="btn small ${voice.micOn ? 'gold' : ''}" onclick="toggleMic()">${voice.micOn ? '🎤 Микрофон вкл' : '🎤 Микрофон выкл'}</button>`;
   }
 
@@ -346,7 +604,6 @@ function render() {
     trickEl.appendChild(wrap);
   });
 
-  // Сбрасываем все места
   for (let pos = 1; pos <= 3; pos++) {
     const seatEl = document.getElementById('seat' + pos);
     if (!seatEl) continue;
@@ -356,10 +613,9 @@ function render() {
     document.getElementById('backs' + pos).innerHTML = '';
   }
 
-  // Раскладываем игроков по относительным позициям
   for (let absSeat = 0; absSeat < 4; absSeat++) {
     if (absSeat === mySeat) continue;
-    const diff = (absSeat - mySeat + 4) % 4; // 1=left, 2=top, 3=right
+    const diff = (absSeat - mySeat + 4) % 4;
     const posEl = document.getElementById('seat' + diff);
     if (!posEl) continue;
     posEl.className = 'seat ' + ['', 'left', 'top', 'right'][diff];
@@ -563,7 +819,7 @@ function deleteRoom() {
   }
 }
 
-// ================== ГОЛОС (WebRTC, только во время игры) ==================
+// ================== ГОЛОС (WebRTC) ==================
 const voice = {
   initialized: false,
   micOn: false,
@@ -580,7 +836,7 @@ const VOICE_STUN = [
 function voiceAllowedByPhase() {
   const s = state;
   if (!s) return false;
-  return s.phase === 'bidding' || s.phase === 'playing' || s.phase === 'scoring';
+  return s.phase === 'waiting' || s.phase === 'bidding' || s.phase === 'playing' || s.phase === 'scoring';
 }
 
 async function toggleMic() {

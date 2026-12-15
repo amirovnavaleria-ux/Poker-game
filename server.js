@@ -655,9 +655,12 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    if (!room || !player) return;
+    if (!room || !player) {
+      // Если игрок уже вне комнаты — обработаем leave/deleteRoom отдельно ниже
+    }
 
     if (data.type === 'chat') {
+      if (!room || !player) return;
       const text = String(data.text || '').slice(0, 200).trim();
       if (!text) return;
       room.chat.push({ name: player.name, seat: player.seat, text, time: Date.now() });
@@ -682,6 +685,7 @@ wss.on('connection', (ws) => {
     }
 
     if (data.type === 'bid') {
+      if (!room || !player) return;
       if (room.phase !== 'bidding') return;
       if (player.bid !== null) return;
       const val = Number(data.value);
@@ -703,6 +707,7 @@ wss.on('connection', (ws) => {
     }
 
     if (data.type === 'play') {
+      if (!room || !player) return;
       if (room.phase !== 'playing') return;
       if (room.turn !== player.seat) return;
 
@@ -719,9 +724,11 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    // leave — отвечаем всегда, даже если уже вне комнаты
     if (data.type === 'leave') {
-      if (!room || !player) return;
-      removePlayerFromRoom(room, player);
+      if (room && player) {
+        removePlayerFromRoom(room, player);
+      }
       player = null;
       room = null;
       ws._inLobby = true;
@@ -730,7 +737,7 @@ wss.on('connection', (ws) => {
     }
 
     if (data.type === 'endGame') {
-      if (!room) return;
+      if (!room || !player) return;
       if (room.players.length > 1 && player.seat !== room.ownerSeat) {
         ws.send(JSON.stringify({ type: 'error', message: 'Завершить игру может только создатель комнаты' }));
         return;
@@ -743,10 +750,14 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    // deleteRoom — работаем и без room/player, по code
     if (data.type === 'deleteRoom') {
       const code = (data.code || room?.code || '').toUpperCase();
       const target = rooms.get(code);
-      if (!target) return;
+      if (!target) {
+        ws.send(JSON.stringify(roomListPayload()));
+        return;
+      }
       const isOwnerInRoom = room && player && target === room && player.seat === target.ownerSeat;
       const isEmptyAndCreator = target.players.length === 0 && target.ownerName === authName;
       if (!isOwnerInRoom && !isEmptyAndCreator) {
@@ -755,9 +766,7 @@ wss.on('connection', (ws) => {
       }
       if (target.emptyTimer) clearTimeout(target.emptyTimer);
       for (const p of target.players) {
-        if (p.ws && p.ws.readyState === 1) {
-          p.ws.send(JSON.stringify({ type: 'left' }));
-        }
+        if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify({ type: 'left' }));
       }
       rooms.delete(code);
       broadcastRoomList();

@@ -409,10 +409,21 @@ function playCard(room, player, card) {
   broadcast(room);
 
   if (room.trick.length === 4) {
-    let winner = room.trick[0];
-    for (let i = 1; i < 4; i++) {
-      if (cardValue(room.trick[i].card) > cardValue(winner.card)) winner = room.trick[i];
+    const leadSuit = room.leadSuit;
+    // Кандидаты: карты масти лида + козыри (пика/6♣)
+    let best = null;
+    for (const t of room.trick) {
+      const c = t.card;
+      const isTrumpCard = isTrump(c);
+      const isLeadSuit = c.key === leadSuit;
+      if (!isLeadSuit && !isTrumpCard) continue; // чужая не-козырная масть — не участвует
+      if (!best) { best = t; continue; }
+      const bestTrump = isTrump(best.card);
+      if (isTrumpCard && !bestTrump) { best = t; continue; }
+      if (!isTrumpCard && bestTrump) continue;
+      if (cardValue(c) > cardValue(best.card)) best = t;
     }
+    const winner = best || room.trick[0];
     room.players[winner.seat].tricks++;
     room.trickCounts[winner.seat]++;
     room.lastTrickWinner = winner.seat;

@@ -4,6 +4,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 
 const ADMIN_KEY = 'tyva_admin_2026';
+const EMPTY_ROOM_TIMEOUT = 3 * 60 * 1000; // 3 минуты
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -188,6 +189,7 @@ function makeRoom(code) {
   return {
     code,
     ownerSeat: 0,
+    ownerName: null,
     players: [],
     phase: 'waiting',
     round: 1,
@@ -205,7 +207,8 @@ function makeRoom(code) {
     finished: false,
     started: false,
     paid: false,
-    readySeats: []
+    readySeats: [],
+    emptyTimer: null
   };
 }
 
@@ -264,7 +267,6 @@ function broadcast(room) {
 function roomListPayload() {
   const list = [];
   for (const [code, room] of rooms.entries()) {
-    if (room.players.length === 0) continue;
     list.push({
       code,
       players: room.players.length,
@@ -484,14 +486,23 @@ function removePlayerFromRoom(room, player) {
   room.players.splice(idx, 1);
   room.players.forEach((p, i) => { p.seat = i; });
   if (room.players.length === 0) {
-    rooms.delete(room.code);
+    if (wasOwner) room.ownerName = player.name;
+    room.readySeats = [];
+    if (room.emptyTimer) clearTimeout(room.emptyTimer);
+    room.emptyTimer = setTimeout(() => {
+      if (room.players.length === 0) {
+        rooms.delete(room.code);
+        broadcastRoomList();
+      }
+    }, EMPTY_ROOM_TIMEOUT);
+    broadcastRoomList();
   } else {
     if (wasOwner) room.ownerSeat = 0;
     else if (room.ownerSeat >= room.players.length) room.ownerSeat = 0;
     room.readySeats = [];
     broadcast(room);
+    broadcastRoomList();
   }
-  broadcastRoomList();
 }
 
 wss.on('connection', (ws) => {
@@ -554,6 +565,11 @@ wss.on('connection', (ws) => {
       room = rooms.get(code);
       ws._inLobby = false;
 
+      if (room.emptyTimer) {
+        clearTimeout(room.emptyTimer);
+        room.emptyTimer = null;
+      }
+
       const existing = room.players.find(p => p.name === authName);
       if (existing) {
         existing.ws = ws;
@@ -588,6 +604,10 @@ wss.on('connection', (ws) => {
       room.players.push(player);
 
       if (room.players.length === 1) {
+        room.ownerSeat = seat;
+        if (!room.ownerName) room.ownerName = authName;
+      }
+      if (room.ownerName === authName && room.players.length === 1) {
         room.ownerSeat = seat;
       }
 
@@ -709,22 +729,28 @@ wss.on('connection', (ws) => {
     }
 
     if (data.type === 'deleteRoom') {
-      if (!room || !player) return;
-      if (player.seat !== room.ownerSeat) {
+      const code = (data.code || room?.code || '').toUpperCase();
+      const target = rooms.get(code);
+      if (!target) return;
+      const isOwnerInRoom = room && player && target === room && player.seat === target.ownerSeat;
+      const isEmptyAndCreator = target.players.length === 0 && target.ownerName === authName;
+      if (!isOwnerInRoom && !isEmptyAndCreator) {
         ws.send(JSON.stringify({ type: 'error', message: 'Удалить комнату может только создатель' }));
         return;
       }
-      const code = room.code;
-      for (const p of room.players) {
+      if (target.emptyTimer) clearTimeout(target.emptyTimer);
+      for (const p of target.players) {
         if (p.ws && p.ws.readyState === 1) {
           p.ws.send(JSON.stringify({ type: 'left' }));
         }
       }
       rooms.delete(code);
       broadcastRoomList();
-      room = null;
-      player = null;
-      ws._inLobby = true;
+      if (room === target) {
+        room = null;
+        player = null;
+        ws._inLobby = true;
+      }
       return;
     }
 

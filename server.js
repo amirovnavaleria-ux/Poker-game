@@ -331,7 +331,9 @@ function legalPlay(room, player, card) {
   const lead = room.leadSuit;
   const first = room.trick[0].card;
   const isSixSpadesLead = first.key === 'S' && first.rank === '6';
+  const isSixClubsLead  = first.key === 'C' && first.rank === '6';
 
+  // Если вышли 6♠ — требуем 6♣, потом любую пику
   if (isSixSpadesLead) {
     const sixClubs = player.hand.find(c => c.key === 'C' && c.rank === '6');
     if (sixClubs) return card.key === 'C' && card.rank === '6';
@@ -342,6 +344,13 @@ function legalPlay(room, player, card) {
       for (const s of spades) if (cardValue(s) > cardValue(best)) best = s;
       return card.id === best.id;
     }
+    return true;
+  }
+
+  // Если вышли 6♣ — требуем любую пику (козырь)
+  if (isSixClubsLead) {
+    const spades = player.hand.filter(c => c.key === 'S');
+    if (spades.length > 0) return card.key === 'S';
     return true;
   }
 
@@ -469,12 +478,14 @@ function removePlayerFromRoom(room, player) {
   if (!room || !player) return;
   const idx = room.players.findIndex(p => p === player);
   if (idx === -1) return;
+  const wasOwner = room.ownerSeat === player.seat;
   room.players.splice(idx, 1);
   room.players.forEach((p, i) => { p.seat = i; });
   if (room.players.length === 0) {
     rooms.delete(room.code);
   } else {
-    if (room.ownerSeat >= room.players.length) room.ownerSeat = 0;
+    if (wasOwner) room.ownerSeat = 0;
+    else if (room.ownerSeat >= room.players.length) room.ownerSeat = 0;
     broadcast(room);
   }
   broadcastRoomList();
@@ -672,6 +683,26 @@ wss.on('connection', (ws) => {
       room.finished = true;
       recordStats(room);
       broadcast(room);
+      return;
+    }
+
+    if (data.type === 'deleteRoom') {
+      if (!room || !player) return;
+      if (player.seat !== room.ownerSeat) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Удалить комнату может только создатель' }));
+        return;
+      }
+      const code = room.code;
+      for (const p of room.players) {
+        if (p.ws && p.ws.readyState === 1) {
+          p.ws.send(JSON.stringify({ type: 'left' }));
+        }
+      }
+      rooms.delete(code);
+      broadcastRoomList();
+      room = null;
+      player = null;
+      ws._inLobby = true;
       return;
     }
   });

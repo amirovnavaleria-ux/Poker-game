@@ -909,9 +909,7 @@ function ensurePeers() {
     if (seat === mySeat) continue;
     if (!state.seats[seat]) continue;
     if (voice.peers.has(seat)) continue;
-    if (mySeat < seat) {
-      createPeer(seat, true);
-    }
+    createPeer(seat, true);
   }
 }
 

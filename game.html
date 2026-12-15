@@ -268,6 +268,7 @@ let reconnectAttempts = 0;
 let isConnecting = false;
 let authed = false;
 let pendingAction = null;
+let voiceStatus = 'голос выкл';
 
 window.addEventListener('load', () => {
   const savedName = localStorage.getItem('tyva_name');
@@ -581,7 +582,8 @@ function render() {
   }
 
   codeRow.innerHTML = `Комната: <b>${s.code}</b>
-    <button class="btn small" onclick="copyCode('${s.code}')">Скопировать</button>${voiceBtn}${endBtn}`;
+    <button class="btn small" onclick="copyCode('${s.code}')">Скопировать</button>${voiceBtn}${endBtn}
+    <div style="width:100%;text-align:center;font-size:11px;opacity:0.7;margin-top:2px;">${voiceStatus}</div>`;
 
   document.getElementById('nextArea').innerHTML = '';
 
@@ -869,6 +871,8 @@ async function ensureLocalStream() {
     });
     return voice.localStream;
   } catch (e) {
+    voiceStatus = 'нет доступа к микрофону: ' + e.message;
+    render();
     alert('Не удалось получить доступ к микрофону: ' + e.message);
     return null;
   }
@@ -881,6 +885,7 @@ async function enableVoice() {
   if (!stream) return;
   voice.initialized = true;
   voice.micOn = true;
+  voiceStatus = 'микрофон включён, соединения создаются...';
   stream.getAudioTracks().forEach(t => { t.enabled = true; });
   ensurePeers();
   render();
@@ -913,6 +918,7 @@ function ensurePeers() {
 function stopVoice() {
   voice.initialized = false;
   voice.micOn = false;
+  voiceStatus = 'голос выкл';
   for (const [seat, pc] of voice.peers.entries()) {
     try { pc.close(); } catch {}
     const audio = document.getElementById('voiceAudio_' + seat);
@@ -961,9 +967,16 @@ function createPeer(seat, isInitiator) {
   };
 
   pc.onconnectionstatechange = () => {
-    if (pc.connectionState === 'failed') {
+    const st = pc.connectionState;
+    if (st === 'connected') {
+      voiceStatus = 'голос подключён';
+    } else if (st === 'failed') {
+      voiceStatus = 'голос: ошибка соединения';
       try { pc.restartIce(); } catch {}
+    } else if (st === 'disconnected') {
+      voiceStatus = 'голос: соединение потеряно';
     }
+    render();
   };
 
   if (isInitiator) {
@@ -979,8 +992,12 @@ async function makeOffer(seat, pc) {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     ws.send(JSON.stringify({ type: 'voice_offer', to: seat, sdp: pc.localDescription }));
+    voiceStatus = 'отправлен offer, ждём ответ...';
+    render();
   } catch (e) {
     console.warn('offer failed', e);
+    voiceStatus = 'ошибка offer: ' + e.message;
+    render();
   } finally {
     voice.makingOffer.set(seat, false);
   }
@@ -990,6 +1007,8 @@ async function handleVoiceSignal(msg) {
   const from = msg.from;
 
   if (msg.type === 'voice_offer') {
+    voiceStatus = 'получен offer, отвечаем...';
+    render();
     if (!voice.initialized) {
       await enableVoice();
     }

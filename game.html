@@ -540,15 +540,8 @@ function render() {
       }
     }
   }
-  if (voice.initialized && voiceAllowedByPhase()) {
-    for (let seat = 0; seat < 4; seat++) {
-      if (seat === mySeat) continue;
-      if (!s.seats[seat]) continue;
-      if (!voice.peers.has(seat)) {
-        if (mySeat < seat) createPeer(seat, true);
-        else createPeer(seat, false);
-      }
-    }
+  if (voiceAllowedByPhase()) {
+    ensurePeers();
   }
 
   document.getElementById('scoreA').textContent = s.scores[0] + s.scores[2];
@@ -579,7 +572,7 @@ function render() {
 
   let voiceBtn = '';
   if (s.phase !== 'game_over') {
-    voiceBtn = ` <button class="btn small ${voice.micOn ? 'gold' : ''}" onclick="toggleMic()">${voice.micOn ? '🎤 Микрофон вкл' : '🎤 Микрофон выкл'}</button>`;
+    voiceBtn = ` <button class="btn small ${voice.micOn ? 'gold' : ''}" onclick="toggleMic()">${voice.micOn ? '🎤 Микрофон вкл' : '🎤 Включить микрофон'}</button>`;
   }
 
   codeRow.innerHTML = `Комната: <b>${s.code}</b>
@@ -839,34 +832,41 @@ function voiceAllowedByPhase() {
   return s.phase === 'waiting' || s.phase === 'bidding' || s.phase === 'playing' || s.phase === 'scoring';
 }
 
+async function ensureLocalStream() {
+  if (voice.localStream) return voice.localStream;
+  try {
+    voice.localStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true },
+      video: false
+    });
+    return voice.localStream;
+  } catch (e) {
+    alert('Не удалось получить доступ к микрофону: ' + e.message);
+    return null;
+  }
+}
+
 async function toggleMic() {
   if (!voiceAllowedByPhase()) return;
-
-  if (!voice.initialized) {
-    try {
-      voice.localStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true },
-        video: false
-      });
-    } catch (e) {
-      alert('Не удалось получить доступ к микрофону: ' + e.message);
-      return;
-    }
-    voice.initialized = true;
-    setupPeers();
-  }
-
+  const stream = await ensureLocalStream();
+  if (!stream) return;
   voice.micOn = !voice.micOn;
-  if (voice.localStream) {
-    voice.localStream.getAudioTracks().forEach(t => { t.enabled = voice.micOn; });
+  stream.getAudioTracks().forEach(t => { t.enabled = voice.micOn; });
+  if (!voice.initialized) {
+    voice.initialized = true;
+    ensurePeers();
+  } else {
+    await attachLocalTracksToPeers();
   }
   render();
 }
 
-function setupPeers() {
+function ensurePeers() {
+  if (!state) return;
   for (let seat = 0; seat < 4; seat++) {
     if (seat === mySeat) continue;
     if (!state.seats[seat]) continue;
+    if (voice.peers.has(seat)) continue;
     if (mySeat < seat) {
       createPeer(seat, true);
     } else {
@@ -898,6 +898,8 @@ function createPeer(seat, isInitiator) {
 
   if (voice.localStream) {
     voice.localStream.getTracks().forEach(track => pc.addTrack(track, voice.localStream));
+  } else {
+    pc.addTransceiver('audio', { direction: 'sendrecv' });
   }
 
   pc.onicecandidate = (e) => {
@@ -926,22 +928,28 @@ function createPeer(seat, isInitiator) {
   return pc;
 }
 
+async function attachLocalTracksToPeers() {
+  if (!voice.localStream) return;
+  for (const [seat, pc] of voice.peers.entries()) {
+    const senders = pc.getSenders();
+    const hasAudioSender = senders.some(s => s.track && s.track.kind === 'audio');
+    if (!hasAudioSender) {
+      voice.localStream.getTracks().forEach(track => pc.addTrack(track, voice.localStream));
+      if (mySeat < seat) {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        ws.send(JSON.stringify({ type: 'voice_offer', to: seat, sdp: pc.localDescription }));
+      }
+    }
+  }
+}
+
 async function handleVoiceSignal(msg) {
   const from = msg.from;
 
   if (msg.type === 'voice_offer') {
     if (!voice.initialized) {
-      try {
-        voice.localStream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true },
-          video: false
-        });
-        voice.localStream.getAudioTracks().forEach(t => { t.enabled = false; });
-      } catch (e) {
-        voice.localStream = null;
-      }
       voice.initialized = true;
-      voice.micOn = false;
     }
     const pc = createPeer(from, false);
     await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));

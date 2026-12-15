@@ -266,6 +266,8 @@ let state = null;
 let reconnectTimer = null;
 let reconnectAttempts = 0;
 let isConnecting = false;
+let authed = false;
+let pendingAction = null;
 
 window.addEventListener('load', () => {
   const savedName = localStorage.getItem('tyva_name');
@@ -312,12 +314,21 @@ function openWsAndAuth(type, name, pass) {
     if (msg.type === 'auth_ok') {
       myName = msg.name;
       myPass = pass;
+      authed = true;
       localStorage.setItem('tyva_name', myName);
       localStorage.setItem('tyva_pass', myPass);
       showLobby(myName);
       fetchProfile();
+      if (pendingAction) {
+        const act = pendingAction;
+        pendingAction = null;
+        if (act.type === 'join') {
+          ws.send(JSON.stringify({ type: 'join', name: myName, code: act.code }));
+        }
+      }
     } else if (msg.type === 'auth_error') {
       isConnecting = false;
+      authed = false;
       document.getElementById('authMsg').textContent = msg.message;
       document.getElementById('lobbyMsg').textContent = msg.message;
     } else if (msg.type === 'rooms') {
@@ -340,6 +351,7 @@ function openWsAndAuth(type, name, pass) {
   };
   ws.onclose = () => {
     isConnecting = false;
+    authed = false;
     if (myCode) scheduleReconnect();
   };
   ws.onerror = () => { try { ws.close(); } catch {} };
@@ -350,7 +362,7 @@ function showLobby(name) {
   document.getElementById('lobbyPanel').classList.remove('hidden');
   document.getElementById('gamePanel').classList.add('hidden');
   document.getElementById('profileBox').innerHTML = `<h3>Личный кабинет: ${name}</h3><div class="stat">Загрузка статистики...</div>`;
-  if (ws && ws.readyState === 1) {
+  if (ws && ws.readyState === 1 && authed) {
     ws.send(JSON.stringify({ type: 'lobby' }));
   }
 }
@@ -366,7 +378,7 @@ function leaveGame() {
   document.getElementById('gamePanel').classList.add('hidden');
   document.getElementById('lobbyPanel').classList.remove('hidden');
   fetchProfile();
-  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'lobby' }));
+  if (ws && ws.readyState === 1 && authed) ws.send(JSON.stringify({ type: 'lobby' }));
 }
 
 function fetchProfile() {
@@ -400,13 +412,9 @@ function logout() {
 function createRoom() {
   const code = Math.random().toString(36).slice(2, 6).toUpperCase();
   myCode = code;
-  if (!ws || ws.readyState !== 1) {
-    openWsAndAuth('login', myName, myPass);
-    setTimeout(() => {
-      if (ws && ws.readyState === 1) {
-        ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
-      }
-    }, 500);
+  if (!ws || ws.readyState !== 1 || !authed) {
+    pendingAction = { type: 'join', code: myCode };
+    if (!ws || ws.readyState > 1) openWsAndAuth('login', myName, myPass);
     return;
   }
   ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
@@ -419,13 +427,9 @@ function joinRoomByCode() {
     return;
   }
   myCode = code;
-  if (!ws || ws.readyState !== 1) {
-    openWsAndAuth('login', myName, myPass);
-    setTimeout(() => {
-      if (ws && ws.readyState === 1) {
-        ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
-      }
-    }, 500);
+  if (!ws || ws.readyState !== 1 || !authed) {
+    pendingAction = { type: 'join', code: myCode };
+    if (!ws || ws.readyState > 1) openWsAndAuth('login', myName, myPass);
     return;
   }
   ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
@@ -450,10 +454,11 @@ function renderRooms(list) {
     btn.textContent = 'Войти';
     btn.onclick = () => {
       myCode = r.code;
-      if (ws && ws.readyState === 1) {
+      if (ws && ws.readyState === 1 && authed) {
         ws.send(JSON.stringify({ type: 'join', name: myName, code: r.code }));
       } else {
-        openWsAndAuth('login', myName, myPass);
+        pendingAction = { type: 'join', code: r.code };
+        if (!ws || ws.readyState > 1) openWsAndAuth('login', myName, myPass);
       }
     };
     item.appendChild(btn);
@@ -658,14 +663,29 @@ function render() {
       <div class="winner">Победила ${winner}!</div>
     `;
     document.getElementById('nextArea').appendChild(finalCard);
+
+    const myReady = (s.readySeats || []).includes(mySeat);
+    const readyNames = (s.readySeats || [])
+      .map(seat => s.seats[seat]?.name)
+      .filter(Boolean);
+
     const restart = document.createElement('button');
     restart.className = 'btn';
-    restart.textContent = '🔄 Играть снова';
+    restart.disabled = myReady;
+    restart.textContent = myReady
+      ? '⏳ Ожидание других игроков...'
+      : '🔄 Играть ещё раз';
     restart.onclick = () => {
-      localStorage.removeItem('tyva_code');
-      location.reload();
+      if (!myReady) ws.send(JSON.stringify({ type: 'rematch' }));
     };
     document.getElementById('nextArea').appendChild(restart);
+
+    if (readyNames.length > 0) {
+      const info = document.createElement('div');
+      info.className = 'msg';
+      info.textContent = `Готовы: ${readyNames.join(', ')} (${readyNames.length}/${s.seats.length})`;
+      document.getElementById('nextArea').appendChild(info);
+    }
   }
 
   renderChat(s.chat || []);

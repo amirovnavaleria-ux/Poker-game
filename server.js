@@ -666,6 +666,21 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    // ===== ГОЛОС (WebRTC-сигнализация) =====
+    if (data.type === 'voice_offer' || data.type === 'voice_answer' || data.type === 'voice_ice') {
+      if (!room || !player) return;
+      const targetSeat = Number(data.to);
+      const target = room.players.find(p => p.seat === targetSeat);
+      if (!target || !target.ws || target.ws.readyState !== 1) return;
+      target.ws.send(JSON.stringify({
+        type: data.type,
+        from: player.seat,
+        sdp: data.sdp,
+        candidate: data.candidate
+      }));
+      return;
+    }
+
     if (data.type === 'bid') {
       if (room.phase !== 'bidding') return;
       if (player.bid !== null) return;
@@ -781,7 +796,6 @@ wss.on('connection', (ws) => {
       player.connected = false;
       broadcast(room);
 
-      // В активной игре не удаляем — автотаймер хода сыграет за него (60 сек)
       if (room.phase === 'waiting' || room.phase === 'game_over') {
         if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
         player.disconnectTimer = setTimeout(() => {

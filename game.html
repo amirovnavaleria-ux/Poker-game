@@ -892,7 +892,7 @@ function ensurePeers() {
   for (let seat = 0; seat < 4; seat++) {
     if (seat === mySeat || !state.seats[seat]) continue;
     if (voice.peers.has(seat)) continue;
-    createPeer(seat, true);
+    if (mySeat < seat) createPeer(seat, true);
   }
 }
 

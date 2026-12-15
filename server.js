@@ -204,7 +204,8 @@ function makeRoom(code) {
     chat: [],
     finished: false,
     started: false,
-    paid: false
+    paid: false,
+    readySeats: []
   };
 }
 
@@ -252,6 +253,7 @@ function broadcast(room) {
         hand: p.hand,
         mySeat: p.seat,
         ownerSeat: room.ownerSeat,
+        readySeats: room.readySeats || [],
         chat: room.chat.slice(-15)
       }));
     }
@@ -486,6 +488,7 @@ function removePlayerFromRoom(room, player) {
   } else {
     if (wasOwner) room.ownerSeat = 0;
     else if (room.ownerSeat >= room.players.length) room.ownerSeat = 0;
+    room.readySeats = [];
     broadcast(room);
   }
   broadcastRoomList();
@@ -589,8 +592,21 @@ wss.on('connection', (ws) => {
       }
 
       if (room.players.length === 4) {
+        if (room.phase === 'game_over') {
+          const allReady = room.players.every(p => (room.readySeats || []).includes(p.seat));
+          if (allReady) {
+            room.readySeats = [];
+            room.round = 1;
+            room.scores = [0, 0, 0, 0];
+            room.dealer = Math.floor(Math.random() * 4);
+            room.finished = false;
+            startRound(room);
+          } else {
+            broadcast(room);
+          }
+          return;
+        }
         if (room.phase !== 'waiting') {
-          // Раунд уже идёт — не перезапускаем, просто рассылаем состояние
           broadcast(room);
           return;
         }
@@ -611,6 +627,7 @@ wss.on('connection', (ws) => {
         }
         room.dealer = Math.floor(Math.random() * 4);
         room.finished = false;
+        room.readySeats = [];
         startRound(room);
       } else {
         broadcast(room);
@@ -708,6 +725,27 @@ wss.on('connection', (ws) => {
       room = null;
       player = null;
       ws._inLobby = true;
+      return;
+    }
+
+    if (data.type === 'rematch') {
+      if (!room || !player) return;
+      if (room.phase !== 'game_over') return;
+      if (!room.readySeats.includes(player.seat)) {
+        room.readySeats.push(player.seat);
+      }
+      const allReady = room.players.length === 4 &&
+        room.players.every(p => room.readySeats.includes(p.seat));
+      if (allReady) {
+        room.readySeats = [];
+        room.round = 1;
+        room.scores = [0, 0, 0, 0];
+        room.dealer = Math.floor(Math.random() * 4);
+        room.finished = false;
+        startRound(room);
+      } else {
+        broadcast(room);
+      }
       return;
     }
   });

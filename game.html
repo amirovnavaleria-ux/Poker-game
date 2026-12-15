@@ -307,6 +307,7 @@ function openWsAndAuth(type, name, pass) {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
   ws.onopen = () => {
     isConnecting = false;
+    reconnectAttempts = 0;
     ws.send(JSON.stringify({ type, name, pass }));
   };
   ws.onmessage = (e) => {
@@ -325,6 +326,9 @@ function openWsAndAuth(type, name, pass) {
         if (act.type === 'join') {
           ws.send(JSON.stringify({ type: 'join', name: myName, code: act.code }));
         }
+      } else if (myCode) {
+        // Вернулись в комнату после обрыва
+        ws.send(JSON.stringify({ type: 'join', name: myName, code: myCode }));
       }
     } else if (msg.type === 'auth_error') {
       isConnecting = false;
@@ -345,6 +349,7 @@ function openWsAndAuth(type, name, pass) {
       isConnecting = false;
       state = null;
       mySeat = -1;
+      myCode = '';
       stopVoice();
       leaveGame();
     } else if (msg.type === 'error') {
@@ -487,8 +492,10 @@ function scheduleReconnect() {
   if (reconnectTimer) return;
   reconnectAttempts++;
   const delay = Math.min(1000 * reconnectAttempts, 5000);
-  const msgEl = document.getElementById('msg');
-  if (msgEl) msgEl.textContent = `Соединение потеряно... переподключение (${reconnectAttempts})...`;
+  if (reconnectAttempts === 1) {
+    const msgEl = document.getElementById('msg');
+    if (msgEl) msgEl.textContent = 'Соединение потеряно... переподключение...';
+  }
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
     openWsAndAuth('login', myName, myPass);
@@ -772,23 +779,38 @@ function copyCode(code) {
 }
 
 function leaveRoom() {
-  if (!ws) return;
   if (confirm('Выйти из комнаты?')) {
-    ws.send(JSON.stringify({ type: 'leave' }));
+    myCode = '';
+    state = null;
+    mySeat = -1;
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify({ type: 'leave' }));
+    } else {
+      stopVoice();
+      leaveGame();
+    }
   }
 }
 
 function endGame() {
-  if (!ws) return;
+  if (!ws || ws.readyState !== 1) return;
   if (confirm('Завершить игру досрочно?')) {
     ws.send(JSON.stringify({ type: 'endGame' }));
   }
 }
 
 function deleteRoom() {
-  if (!ws) return;
-  if (confirm('Удалить комнату для всех игроков?')) {
-    ws.send(JSON.stringify({ type: 'deleteRoom' }));
+  const code = (state && state.code) || myCode;
+  if (!code) return;
+  if (!confirm('Удалить комнату для всех игроков?')) return;
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ type: 'deleteRoom', code }));
+  } else {
+    myCode = '';
+    state = null;
+    mySeat = -1;
+    stopVoice();
+    leaveGame();
   }
 }
 

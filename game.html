@@ -373,14 +373,20 @@ function fetchProfile() {
     .then(data => {
       document.getElementById('profileBox').innerHTML = `
         <h3>Личный кабинет: ${myName}</h3>
+        <div class="stat">Монет: <b>${data.coins || 0}</b></div>
         <div class="stat">Игр: ${data.games || 0}</div>
         <div class="stat">Побед: ${data.wins || 0}</div>
         <div class="stat">Очков: ${data.points || 0}</div>
+        <button class="btn small gold" onclick="buyCoins()">Купить монеты</button>
       `;
     })
     .catch(() => {
       document.getElementById('profileBox').innerHTML = `<h3>Личный кабинет: ${myName}</h3><div class="stat">Статистика недоступна</div>`;
     });
+}
+
+function buyCoins() {
+  alert('Покупка монет скоро будет доступна!');
 }
 
 function logout() {

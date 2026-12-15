@@ -827,7 +827,8 @@ const voice = {
   peers: new Map(),
   pendingCandidates: new Map(),
   makingOffer: new Map(),
-  senders: new Map()
+  senders: new Map(),
+  retryTimers: new Map()
 };
 
 const VOICE_STUN = [
@@ -909,9 +910,7 @@ function ensurePeers() {
     if (seat === mySeat) continue;
     if (!state.seats[seat]) continue;
     if (voice.peers.has(seat)) continue;
-    if (mySeat < seat) {
-      createPeer(seat, true);
-    }
+    createPeer(seat, true);
   }
 }
 
@@ -923,11 +922,14 @@ function stopVoice() {
     try { pc.close(); } catch {}
     const audio = document.getElementById('voiceAudio_' + seat);
     if (audio) audio.remove();
+    const t = voice.retryTimers.get(seat);
+    if (t) clearTimeout(t);
   }
   voice.peers.clear();
   voice.pendingCandidates.clear();
   voice.makingOffer.clear();
   voice.senders.clear();
+  voice.retryTimers.clear();
   if (voice.localStream) {
     voice.localStream.getTracks().forEach(t => t.stop());
     voice.localStream = null;
@@ -966,18 +968,22 @@ function createPeer(seat, isInitiator) {
     if (p && p.catch) p.catch(() => {});
   };
 
-  pc.onconnectionstatechange = () => {
+  const onStateChange = () => {
     const st = pc.connectionState;
+    const ice = pc.iceConnectionState;
     if (st === 'connected') {
       voiceStatus = 'голос подключён';
-    } else if (st === 'failed') {
-      voiceStatus = 'голос: ошибка соединения';
-      try { pc.restartIce(); } catch {}
-    } else if (st === 'disconnected') {
-      voiceStatus = 'голос: соединение потеряно';
+    } else if (st === 'failed' || ice === 'failed') {
+      voiceStatus = 'голос: ошибка соединения, переподключаемся...';
+      scheduleRetry(seat);
+    } else if (st === 'disconnected' || ice === 'disconnected') {
+      voiceStatus = 'голос: соединение потеряно, переподключаемся...';
+      scheduleRetry(seat);
     }
     render();
   };
+  pc.onconnectionstatechange = onStateChange;
+  pc.oniceconnectionstatechange = onStateChange;
 
   if (isInitiator) {
     makeOffer(seat, pc);
@@ -985,11 +991,24 @@ function createPeer(seat, isInitiator) {
   return pc;
 }
 
+function scheduleRetry(seat) {
+  if (voice.retryTimers.get(seat)) return;
+  const t = setTimeout(() => {
+    voice.retryTimers.delete(seat);
+    const pc = voice.peers.get(seat);
+    if (!pc) return;
+    try { pc.restartIce(); } catch {}
+    voice.makingOffer.set(seat, false);
+    makeOffer(seat, pc);
+  }, 2000);
+  voice.retryTimers.set(seat, t);
+}
+
 async function makeOffer(seat, pc) {
   if (voice.makingOffer.get(seat)) return;
   voice.makingOffer.set(seat, true);
   try {
-    const offer = await pc.createOffer();
+    const offer = await pc.createOffer({ iceRestart: true });
     await pc.setLocalDescription(offer);
     ws.send(JSON.stringify({ type: 'voice_offer', to: seat, sdp: pc.localDescription }));
     voiceStatus = 'отправлен offer, ждём ответ...';

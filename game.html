@@ -1057,11 +1057,19 @@ async function attachLocalTracksToPeers() {
   if (!track) return;
   for (const [seat, pc] of voice.peers.entries()) {
     const senders = pc.getSenders();
-    const sender = senders.find(s => s.track === null || (s.track && s.track.kind === 'audio'));
-    if (sender) {
-      try { await sender.replaceTrack(track); } catch {}
+    const hasAudioSender = senders.some(s => s.track && s.track.kind === 'audio');
+    if (!hasAudioSender) {
+      try {
+        pc.addTrack(track, voice.localStream);
+        if (pc.signalingState === 'stable') {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          ws.send(JSON.stringify({ type: 'voice_offer', to: seat, sdp: pc.localDescription }));
+        }
+      } catch (e) { console.warn('attach track failed', e); }
     } else {
-      try { pc.addTrack(track, voice.localStream); } catch {}
+      const sender = senders.find(s => s.track && s.track.kind === 'audio');
+      try { await sender.replaceTrack(track); } catch {}
     }
   }
 }

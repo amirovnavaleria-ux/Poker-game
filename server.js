@@ -337,11 +337,14 @@ function legalPlay(room, player, card) {
   if (room.trick.length === 0) return true;
 
   const lead = room.leadSuit;
-  const sixSpadesInTrick = room.trick.some(t => t.card.key === 'S' && t.card.rank === '6');
-  const sixClubsInTrick  = room.trick.some(t => t.card.key === 'C' && t.card.rank === '6');
+  const leadIsTrump = lead === 'S';
+  const firstCard = room.trick[0].card;
+  const firstIsSixSpades = firstCard.key === 'S' && firstCard.rank === '6';
+  const sixClubsInTrick = room.trick.some(t => t.card.key === 'C' && t.card.rank === '6');
+  const anyTrumpInTrick = room.trick.some(t => isTrump(t.card));
 
-  // 1. Если в взятке есть 6♠ — требуем 6♣ (если есть), иначе любую пику
-  if (sixSpadesInTrick) {
+  // 1. 6♠ вышла ПЕРВОЙ (лид): требуем 6♣ (если есть), иначе самую старшую пику
+  if (firstIsSixSpades) {
     const sixClubs = player.hand.find(c => c.key === 'C' && c.rank === '6');
     if (sixClubs) return card.key === 'C' && card.rank === '6';
 
@@ -354,27 +357,25 @@ function legalPlay(room, player, card) {
     return true;
   }
 
-  // 2. Если в взятке есть 6♣ — требуем пику или 6♣ (козырь)
-  if (sixClubsInTrick) {
+  // 2. Лид — козырь (пика), но не 6♠: требуем любую пику или 6♣
+  if (leadIsTrump) {
     const hasTrump = player.hand.some(c => isTrump(c));
     if (hasTrump) return isTrump(card);
     return true;
   }
 
-  // 3. Если leadSuit — пика, требуем пику или 6♣
-  if (lead === 'S') {
-    const hasTrump = player.hand.some(c => isTrump(c));
-    if (hasTrump) return isTrump(card);
-    return true;
-  }
-
-  // 4. Обычное следование масти
+  // 3. В взятке есть козырь (6♠ не первой, или 6♣):
+  //    сначала масть лида, если есть; иначе — любой козырь (не только старший)
   const hasLead = player.hand.some(c => c.key === lead);
   if (hasLead) return card.key === lead;
 
-  // 5. Нет масти — можно козырь (пика или 6♣)
-  const hasTrump = player.hand.some(c => isTrump(c));
-  if (hasTrump) return isTrump(card);
+  if (anyTrumpInTrick || sixClubsInTrick) {
+    const hasTrump = player.hand.some(c => isTrump(c));
+    if (hasTrump) return isTrump(card);
+    return true;
+  }
+
+  // 4. Масти нет — можно любую карту (включая любой козырь)
   return true;
 }
 
@@ -410,7 +411,6 @@ function playCard(room, player, card) {
 
   if (room.trick.length === 4) {
     const leadSuit = room.leadSuit;
-    // Кандидаты: карты масти лида + козыри (пика/6♣)
     let best = null;
     for (const t of room.trick) {
       const c = t.card;

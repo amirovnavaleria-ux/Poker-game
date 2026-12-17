@@ -833,10 +833,10 @@ const voice = {
 
 const VOICE_STUN = [
   { urls: "stun:stun.relay.metered.ca:80" },
-  { urls: "turn:global.relay.metered.ca:80", username: "2ae95f2a491b80afcdf4d655", credential: "KSVv3WWkEuvTlhag" },
-  { urls: "turn:global.relay.metered.ca:80?transport=tcp", username: "2ae95f2a491b80afcdf4d655", credential: "KSVv3WWkEuvTlhag" },
-  { urls: "turn:global.relay.metered.ca:443", username: "2ae95f2a491b80afcdf4d655", credential: "KSVv3WWkEuvTlhag" },
-  { urls: "turns:global.relay.metered.ca:443?transport=tcp", username: "2ae95f2a491b80afcdf4d655", credential: "KSVv3WWkEuvTlhag" }
+  { urls: "turn:global.relay.metered.ca:80", username: "2ae95f2a491b80afcdf4d655", credential: "KSVv3WWkEuvTl hag" },
+  { urls: "turn:global.relay.metered.ca:80?transport=tcp", username: "2ae95f2a491b80afcdf4d655", credential: "KSVv3WWkEuvTl hag" },
+  { urls: "turn:global.relay.metered.ca:443", username: "2ae95f2a491b80afcdf4d655", credential: "KSVv3WWkEuvTl hag" },
+  { urls: "turns:global.relay.metered.ca:443?transport=tcp", username: "2ae95f2a491b80afcdf4d655", credential: "KSVv3WWkEuvTl hag" }
 ];
 
 function voiceAllowedByPhase() {
@@ -892,7 +892,7 @@ function ensurePeers() {
   for (let seat = 0; seat < 4; seat++) {
     if (seat === mySeat || !state.seats[seat]) continue;
     if (voice.peers.has(seat)) continue;
-    if (mySeat < seat) createPeer(seat, true);
+    createPeer(seat, true);
   }
 }
 
@@ -992,6 +992,11 @@ async function makeOffer(seat, pc) {
     ws.send(JSON.stringify({ type: 'voice_offer', to: seat, sdp: pc.localDescription }));
     voiceStatus = 'отправлен offer, ждём ответ...';
     render();
+    setTimeout(() => {
+      if (pc.signalingState === 'have-local-offer') {
+        makeOffer(seat, pc);
+      }
+    }, 5000);
   } catch (e) {
     console.warn('offer failed', e);
     voiceStatus = 'ошибка offer: ' + e.message;
@@ -1009,7 +1014,6 @@ async function handleVoiceSignal(msg) {
       render();
       let pc = voice.peers.get(from);
       if (!pc) pc = createPeer(from, false);
-      if (pc.signalingState === 'have-local-offer') return;
       await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);

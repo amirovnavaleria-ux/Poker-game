@@ -340,10 +340,18 @@ function legalPlay(room, player, card) {
   const leadIsTrump = lead === 'S';
   const firstCard = room.trick[0].card;
   const firstIsSixSpades = firstCard.key === 'S' && firstCard.rank === '6';
+  const firstIsSixClubs = firstCard.key === 'C' && firstCard.rank === '6';
   const sixClubsInTrick = room.trick.some(t => t.card.key === 'C' && t.card.rank === '6');
   const anyTrumpInTrick = room.trick.some(t => isTrump(t.card));
 
-  // 1. 6♠ вышла ПЕРВОЙ (лид): требуем 6♣ (если есть), иначе самую старшую пику
+  // 0. 6♣ вышла ПЕРВОЙ: это козырь — требуем любой козырь (пика или 6♣)
+  if (firstIsSixClubs) {
+    const hasTrump = player.hand.some(c => isTrump(c));
+    if (hasTrump) return isTrump(card);
+    return true;
+  }
+
+  // 1. 6♠ вышла ПЕРВОЙ: требуем 6♣ (если есть), иначе самую старшую пику
   if (firstIsSixSpades) {
     const sixClubs = player.hand.find(c => c.key === 'C' && c.rank === '6');
     if (sixClubs) return card.key === 'C' && card.rank === '6';
@@ -416,7 +424,7 @@ function playCard(room, player, card) {
       const c = t.card;
       const isTrumpCard = isTrump(c);
       const isLeadSuit = c.key === leadSuit;
-      if (!isLeadSuit && !isTrumpCard) continue; // чужая не-козырная масть — не участвует
+      if (!isLeadSuit && !isTrumpCard) continue;
       if (!best) { best = t; continue; }
       const bestTrump = isTrump(best.card);
       if (isTrumpCard && !bestTrump) { best = t; continue; }

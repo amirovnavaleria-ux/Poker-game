@@ -751,6 +751,13 @@ function render() {
       info.textContent = `Готовы: ${readyNames.join(', ')} (${readyNames.length}/${s.seats.length})`;
       document.getElementById('nextArea').appendChild(info);
     }
+
+    const leaveBtn = document.createElement('button');
+    leaveBtn.className = 'btn small danger';
+    leaveBtn.style.marginTop = '8px';
+    leaveBtn.textContent = '🚪 Выйти из комнаты';
+    leaveBtn.onclick = () => leaveRoom();
+    document.getElementById('nextArea').appendChild(leaveBtn);
   }
 
   renderChat(s.chat || []);

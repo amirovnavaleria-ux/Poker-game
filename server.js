@@ -346,7 +346,7 @@ function legalPlay(room, player, card) {
   const firstIsSixSpades = firstCard.key === 'S' && firstCard.rank === '6';
   const firstIsSixClubs = firstCard.key === 'C' && firstCard.rank === '6';
 
-  // 0. 6♣ вышла ПЕРВОЙ: обязан любой козырь (пика или 6♣), если есть
+  // 0. 6♣ вышла ПЕРВОЙ: любой козырь (пика или 6♣)
   if (firstIsSixClubs) {
     const hasTrump = player.hand.some(c => isTrump(c));
     if (hasTrump) return isTrump(card);
@@ -367,21 +367,26 @@ function legalPlay(room, player, card) {
     return true;
   }
 
-  // 2. Лид — пика (козырь), но не 6♠: обязан любой козырь (пика или 6♣)
+  // 2. Лид — пика (козырь), но не 6♠: любой козырь (пика или 6♣)
   if (leadIsTrump) {
     const hasTrump = player.hand.some(c => isTrump(c));
     if (hasTrump) return isTrump(card);
     return true;
   }
 
-  // 3. Лид — не пика (черви, бубны, трефы):
-  //    масть лида — это карты той же масти, КРОМЕ 6♣ (он всегда козырь)
+  // 3. Лид — не пика: если есть масть лида — только она (6♣ не считается трефой)
   const hasLead = player.hand.some(c => c.key === lead && !isSixClubs(c));
   if (hasLead) return card.key === lead && !isSixClubs(card);
 
-  // 4. Масти лида нет — обязан сыграть козырь (пика или 6♣), если есть
-  const hasTrump = player.hand.some(c => isTrump(c));
-  if (hasTrump) return isTrump(card);
+  // 4. Масти лида нет — обязан козырь (пика или 6♣), кроме случая,
+  //    когда единственный козырь — 6♠: тогда можно любую карту
+  const trumps = player.hand.filter(c => isTrump(c));
+  if (trumps.length > 0) {
+    const onlySixSpades =
+      trumps.length === 1 && trumps[0].key === 'S' && trumps[0].rank === '6';
+    if (onlySixSpades) return true;
+    return isTrump(card);
+  }
 
   // 5. Ни масти, ни козыря — любую карту
   return true;

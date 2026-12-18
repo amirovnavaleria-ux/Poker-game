@@ -260,7 +260,7 @@
 let ws = null;
 let myName = '';
 let myPass = '';
-let myCode = '';
+let myCode = localStorage.getItem('tyva_code') || '';
 let mySeat = -1;
 let state = null;
 let reconnectTimer = null;
@@ -341,6 +341,10 @@ function openWsAndAuth(type, name, pass) {
       isConnecting = false;
       state = msg;
       mySeat = msg.mySeat;
+      if (msg.code) {
+        myCode = msg.code;
+        localStorage.setItem('tyva_code', myCode);
+      }
       showGame();
       render();
     } else if (msg.type === 'voice_offer' || msg.type === 'voice_answer' || msg.type === 'voice_ice') {
@@ -350,6 +354,7 @@ function openWsAndAuth(type, name, pass) {
       state = null;
       mySeat = -1;
       myCode = '';
+      localStorage.removeItem('tyva_code');
       stopVoice();
       leaveGame();
     } else if (msg.type === 'error') {
@@ -360,7 +365,7 @@ function openWsAndAuth(type, name, pass) {
   ws.onclose = () => {
     isConnecting = false;
     authed = false;
-    if (myCode) scheduleReconnect();
+    scheduleReconnect();
   };
   ws.onerror = () => { try { ws.close(); } catch {} };
 }
@@ -383,6 +388,7 @@ function showGame() {
 
 function leaveGame() {
   myCode = '';
+  localStorage.removeItem('tyva_code');
   document.getElementById('gamePanel').classList.add('hidden');
   document.getElementById('lobbyPanel').classList.remove('hidden');
   fetchProfile();
@@ -414,12 +420,14 @@ function buyCoins() {
 function logout() {
   localStorage.removeItem('tyva_name');
   localStorage.removeItem('tyva_pass');
+  localStorage.removeItem('tyva_code');
   location.reload();
 }
 
 function createRoom() {
   const code = Math.random().toString(36).slice(2, 6).toUpperCase();
   myCode = code;
+  localStorage.setItem('tyva_code', myCode);
   if (!ws || ws.readyState !== 1 || !authed) {
     pendingAction = { type: 'join', code: myCode };
     if (!ws || ws.readyState > 1) openWsAndAuth('login', myName, myPass);
@@ -435,6 +443,7 @@ function joinRoomByCode() {
     return;
   }
   myCode = code;
+  localStorage.setItem('tyva_code', myCode);
   if (!ws || ws.readyState !== 1 || !authed) {
     pendingAction = { type: 'join', code: myCode };
     if (!ws || ws.readyState > 1) openWsAndAuth('login', myName, myPass);
@@ -462,6 +471,7 @@ function renderRooms(list) {
     btn.textContent = 'Войти';
     btn.onclick = () => {
       myCode = r.code;
+      localStorage.setItem('tyva_code', myCode);
       if (ws && ws.readyState === 1 && authed) {
         ws.send(JSON.stringify({ type: 'join', name: myName, code: r.code }));
       } else {
@@ -498,7 +508,9 @@ function scheduleReconnect() {
   }
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
-    openWsAndAuth('login', myName, myPass);
+    if (myName && myPass) {
+      openWsAndAuth('login', myName, myPass);
+    }
   }, delay);
 }
 
@@ -786,6 +798,7 @@ function copyCode(code) {
 function leaveRoom() {
   if (confirm('Выйти из комнаты?')) {
     myCode = '';
+    localStorage.removeItem('tyva_code');
     state = null;
     mySeat = -1;
     if (ws && ws.readyState === 1) {
@@ -1074,6 +1087,12 @@ async function attachLocalTracksToPeers() {
     }
   }
 }
+
+setInterval(() => {
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ type: 'ping' }));
+  }
+}, 30000);
 
 document.addEventListener('click', () => {
   if (state && !voice.initialized && voiceAllowedByPhase()) {

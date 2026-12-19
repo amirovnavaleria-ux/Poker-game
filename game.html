@@ -913,7 +913,7 @@ function ensurePeers() {
   for (let seat = 0; seat < 4; seat++) {
     if (seat === mySeat || !state.seats[seat]) continue;
     if (voice.peers.has(seat)) continue;
-    if (mySeat < seat) createPeer(seat, true);
+    createPeer(seat, true);
   }
 }
 
@@ -1031,6 +1031,9 @@ async function handleVoiceSignal(msg) {
       render();
       let pc = voice.peers.get(from);
       if (!pc) pc = createPeer(from, false);
+      if (pc.signalingState === 'have-local-offer') {
+        try { await pc.setLocalDescription({ type: 'rollback' }); } catch (e) { console.warn('rollback failed', e); }
+      }
       await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);

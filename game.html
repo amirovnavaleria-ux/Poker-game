@@ -913,7 +913,7 @@ function ensurePeers() {
   for (let seat = 0; seat < 4; seat++) {
     if (seat === mySeat || !state.seats[seat]) continue;
     if (voice.peers.has(seat)) continue;
-    createPeer(seat, true);
+    if (mySeat < seat) createPeer(seat, true);
   }
 }
 
@@ -945,7 +945,8 @@ function createPeer(seat, isInitiator) {
   voice.peers.set(seat, pc);
 
   const transceiver = pc.addTransceiver('audio', { direction: 'sendrecv' });
-  if (voice.localStream) {
+  voice.senders.set(seat, transceiver.sender);
+  if (voice.localStream && voice.localStream.getAudioTracks()[0]) {
     try { transceiver.sender.replaceTrack(voice.localStream.getAudioTracks()[0]); } catch {}
   }
 
@@ -1008,16 +1009,11 @@ async function makeOffer(seat, pc) {
   if (voice.makingOffer.get(seat)) return;
   voice.makingOffer.set(seat, true);
   try {
-    const offer = await pc.createOffer({ iceRestart: true });
+    const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     ws.send(JSON.stringify({ type: 'voice_offer', to: seat, sdp: pc.localDescription }));
     voiceStatus = 'отправлен offer, ждём ответ...';
     render();
-    setTimeout(() => {
-      if (pc.signalingState === 'have-local-offer') {
-        makeOffer(seat, pc);
-      }
-    }, 5000);
   } catch (e) {
     console.warn('offer failed', e);
     voiceStatus = 'ошибка offer: ' + e.message;
@@ -1035,6 +1031,7 @@ async function handleVoiceSignal(msg) {
       render();
       let pc = voice.peers.get(from);
       if (!pc) pc = createPeer(from, false);
+      if (pc.signalingState === 'have-local-offer') return;
       await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
@@ -1077,19 +1074,8 @@ async function attachLocalTracksToPeers() {
   const track = voice.localStream.getAudioTracks()[0];
   if (!track) return;
   for (const [seat, pc] of voice.peers.entries()) {
-    const senders = pc.getSenders();
-    const hasAudioSender = senders.some(s => s.track && s.track.kind === 'audio');
-    if (!hasAudioSender) {
-      try {
-        pc.addTrack(track, voice.localStream);
-        if (pc.signalingState === 'stable') {
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          ws.send(JSON.stringify({ type: 'voice_offer', to: seat, sdp: pc.localDescription }));
-        }
-      } catch (e) { console.warn('attach track failed', e); }
-    } else {
-      const sender = senders.find(s => s.track && s.track.kind === 'audio');
+    const sender = voice.senders.get(seat);
+    if (sender) {
       try { await sender.replaceTrack(track); } catch {}
     }
   }

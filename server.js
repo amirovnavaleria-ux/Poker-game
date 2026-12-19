@@ -239,6 +239,20 @@ function addTimer(room, fn, ms) {
 function broadcast(room) {
   const allBidsIn = room.phase === 'playing' || room.phase === 'scoring' || room.phase === 'game_over';
 
+  // Всегда 4 места (0..3), пустые — null
+  const seatsArr = [0, 1, 2, 3].map(seat => {
+    const pl = room.players.find(p => p.seat === seat);
+    if (!pl) return null;
+    return {
+      seat: pl.seat,
+      name: pl.name,
+      connected: pl.connected,
+      bid: allBidsIn ? pl.bid : (pl.bid !== null ? 'hidden' : null),
+      tricks: pl.tricks,
+      cardsLeft: pl.hand.length
+    };
+  });
+
   for (const p of room.players) {
     if (p.ws && p.ws.readyState === 1) {
       p.ws.send(JSON.stringify({
@@ -253,14 +267,7 @@ function broadcast(room) {
         bids: allBidsIn ? room.bids : [null, null, null, null],
         trickCounts: room.trickCounts,
         scores: room.scores,
-        seats: room.players.map(pl => ({
-          seat: pl.seat,
-          name: pl.name,
-          connected: pl.connected,
-          bid: allBidsIn ? pl.bid : (pl.bid !== null ? 'hidden' : null),
-          tricks: pl.tricks,
-          cardsLeft: pl.hand.length
-        })),
+        seats: seatsArr,
         hand: p.hand,
         mySeat: p.seat,
         ownerSeat: room.ownerSeat,
@@ -346,14 +353,12 @@ function legalPlay(room, player, card) {
   const firstIsSixSpades = firstCard.key === 'S' && firstCard.rank === '6';
   const firstIsSixClubs = firstCard.key === 'C' && firstCard.rank === '6';
 
-  // 0. 6♣ вышла ПЕРВОЙ: любой козырь (пика или 6♣)
   if (firstIsSixClubs) {
     const hasTrump = player.hand.some(c => isTrump(c));
     if (hasTrump) return isTrump(card);
     return true;
   }
 
-  // 1. 6♠ вышла ПЕРВОЙ: 6♣ (если есть), иначе самая старшая пика
   if (firstIsSixSpades) {
     const sixClubs = player.hand.find(c => isSixClubs(c));
     if (sixClubs) return isSixClubs(card);
@@ -367,19 +372,15 @@ function legalPlay(room, player, card) {
     return true;
   }
 
-  // 2. Лид — пика (козырь), но не 6♠: любой козырь (пика или 6♣)
   if (leadIsTrump) {
     const hasTrump = player.hand.some(c => isTrump(c));
     if (hasTrump) return isTrump(card);
     return true;
   }
 
-  // 3. Лид — не пика: если есть масть лида — только она (6♣ не считается трефой)
   const hasLead = player.hand.some(c => c.key === lead && !isSixClubs(c));
   if (hasLead) return card.key === lead && !isSixClubs(card);
 
-  // 4. Масти лида нет — обязан козырь (пика или 6♣), кроме случая,
-  //    когда единственный козырь — 6♠: тогда можно любую карту
   const trumps = player.hand.filter(c => isTrump(c));
   if (trumps.length > 0) {
     const onlySixSpades =
@@ -388,7 +389,6 @@ function legalPlay(room, player, card) {
     return isTrump(card);
   }
 
-  // 5. Ни масти, ни козыря — любую карту
   return true;
 }
 
@@ -399,7 +399,7 @@ function scheduleHumanPlayTimeout(room) {
   room.turnTimer = setTimeout(() => {
     if (room.phase !== 'playing') return;
     if (room.turn !== expectedTurn) return;
-    const current = room.players[room.turn];
+    const current = room.players.find(p => p.seat === room.turn);
     if (!current) return;
     const legal = current.hand.filter(c => legalPlay(room, current, c));
     if (legal.length === 0) return;
@@ -428,7 +428,6 @@ function playCard(room, player, card) {
     for (const t of room.trick) {
       const c = t.card;
       const isTrumpCard = isTrump(c);
-      // Для масти лида 6♣ не считается трефой, только козырь
       const isLeadSuit = c.key === leadSuit && !(leadSuit === 'C' && isSixClubs(c));
       if (!isLeadSuit && !isTrumpCard) continue;
       if (!best) { best = t; continue; }
@@ -438,7 +437,7 @@ function playCard(room, player, card) {
       if (cardValue(c) > cardValue(best.card)) best = t;
     }
     const winner = best || room.trick[0];
-    room.players[winner.seat].tricks++;
+    room.players.find(p => p.seat === winner.seat).tricks++;
     room.trickCounts[winner.seat]++;
     room.lastTrickWinner = winner.seat;
     room.turn = winner.seat;
@@ -464,7 +463,8 @@ function playCard(room, player, card) {
 function scoreRound(room) {
   clearTimers(room);
   for (let i = 0; i < 4; i++) {
-    const p = room.players[i];
+    const p = room.players.find(pl => pl.seat === i);
+    if (!p) continue;
     const bid = p.bid;
     const taken = p.tricks;
     let pts = 0;
@@ -472,7 +472,7 @@ function scoreRound(room) {
     else if (taken === bid) pts = 10 * bid;
     else if (taken > bid) pts = taken;
     else pts = -10 * (bid - taken);
-    p.score += pts;
+    p.score = (p.score || 0) + pts;
     room.scores[i] += pts;
   }
   room.phase = 'scoring';
@@ -499,13 +499,13 @@ function recordStats(room) {
   if (!room.finished) return;
   const teamA = room.scores[0] + room.scores[2];
   const teamB = room.scores[1] + room.scores[3];
-  room.players.forEach((p, i) => {
+  room.players.forEach((p) => {
     if (!p.name) return;
     const u = users[p.name];
     if (!u) return;
     u.games = (u.games || 0) + 1;
-    u.points = (u.points || 0) + room.scores[i];
-    const isTeamA = (i === 0 || i === 2);
+    u.points = (u.points || 0) + (room.scores[p.seat] || 0);
+    const isTeamA = (p.seat === 0 || p.seat === 2);
     const won = isTeamA ? teamA >= teamB : teamB > teamA;
     if (won) u.wins = (u.wins || 0) + 1;
     saveJson(USERS_FILE, users);
@@ -516,9 +516,11 @@ function removePlayerFromRoom(room, player) {
   if (!room || !player) return;
   const idx = room.players.findIndex(p => p === player);
   if (idx === -1) return;
+
   const wasOwner = room.ownerSeat === player.seat;
   room.players.splice(idx, 1);
-  room.players.forEach((p, i) => { p.seat = i; });
+  // ВАЖНО: не меняем seat у оставшихся игроков!
+
   if (room.players.length === 0) {
     if (wasOwner) room.ownerName = player.name;
     room.readySeats = [];
@@ -531,8 +533,9 @@ function removePlayerFromRoom(room, player) {
     }, EMPTY_ROOM_TIMEOUT);
     broadcastRoomList();
   } else {
-    if (wasOwner) room.ownerSeat = 0;
-    else if (room.ownerSeat >= room.players.length) room.ownerSeat = 0;
+    if (wasOwner) {
+      room.ownerSeat = room.players[0].seat;
+    }
     room.readySeats = [];
     broadcast(room);
     broadcastRoomList();
@@ -622,7 +625,10 @@ wss.on('connection', (ws) => {
         return;
       }
 
-      const seat = room.players.length;
+      // Назначаем первый свободный seat (0..3)
+      let seat = 0;
+      while (room.players.some(p => p.seat === seat)) seat++;
+
       player = {
         id: data.id || Math.random().toString(36).slice(2),
         name: authName,
@@ -640,9 +646,6 @@ wss.on('connection', (ws) => {
       if (room.players.length === 1) {
         room.ownerSeat = seat;
         if (!room.ownerName) room.ownerName = authName;
-      }
-      if (room.ownerName === authName && room.players.length === 1) {
-        room.ownerSeat = seat;
       }
 
       if (room.players.length === 4) {
@@ -665,8 +668,8 @@ wss.on('connection', (ws) => {
           return;
         }
         if (!room.paid) {
-          const owner = room.players[room.ownerSeat];
-          const u = users[owner.name];
+          const owner = room.players.find(p => p.seat === room.ownerSeat);
+          const u = owner && users[owner.name];
           if (!u || (u.coins || 0) < 1) {
             ws.send(JSON.stringify({ type: 'error', message: 'У создателя комнаты недостаточно монет' }));
             room.players.pop();

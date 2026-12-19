@@ -554,7 +554,7 @@ function render() {
       }
     }
   }
-  if (voiceAllowedByPhase() && voice.initialized) {
+  if (voiceAllowedByPhase()) {
     ensurePeers();
   }
 
@@ -853,11 +853,8 @@ const voice = {
 
 const VOICE_STUN = [
   { urls: "stun:stun.l.google.com:19302" },
-  {
-    urls: "turn:194.87.94.39:3478",
-    username: "game",
-    credential: "MyPoker2026"
-  }
+  { urls: "turn:194.87.94.39:3478", username: "game", credential: "MyPoker2026" },
+  { urls: "turn:194.87.94.39:3478?transport=tcp", username: "game", credential: "MyPoker2026" }
 ];
 
 function voiceAllowedByPhase() {
@@ -1005,7 +1002,7 @@ function scheduleRetry(seat) {
     try { pc.restartIce(); } catch {}
     voice.makingOffer.set(seat, false);
     makeOffer(seat, pc);
-  }, 2000);
+  }, 5000);
   voice.retryTimers.set(seat, t);
 }
 

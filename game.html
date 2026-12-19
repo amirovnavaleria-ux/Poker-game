@@ -588,6 +588,19 @@ function render() {
     endBtn += ` <button class="btn small danger" onclick="endGame()">Завершить</button>`;
   }
 
+  // Кнопки ботов (только для создателя)
+  let botBtn = '';
+  if (mySeat === s.ownerSeat) {
+    const hasBots = s.seats.some(p => p && p.isBot);
+    const count = s.seats.filter(Boolean).length;
+    if (count < 4 && s.phase === 'waiting') {
+      botBtn += ` <button class="btn small" onclick="addBot()">+ Бот</button>`;
+    }
+    if (hasBots && s.phase === 'waiting') {
+      botBtn += ` <button class="btn small danger" onclick="removeBot()">Убрать бота</button>`;
+    }
+  }
+
   let voiceBtn = '';
   if (s.phase !== 'game_over') {
     if (voice.initialized) {
@@ -598,7 +611,7 @@ function render() {
   }
 
   codeRow.innerHTML = `Комната: <b>${s.code}</b>
-    <button class="btn small" onclick="copyCode('${s.code}')">Скопировать</button>${voiceBtn}${endBtn}
+    <button class="btn small" onclick="copyCode('${s.code}')">Скопировать</button>${voiceBtn}${botBtn}${endBtn}
     <div style="width:100%;text-align:center;font-size:11px;opacity:0.7;margin-top:2px;">${voiceStatus}</div>`;
 
   document.getElementById('nextArea').innerHTML = '';
@@ -639,7 +652,7 @@ function render() {
     const p = s.seats[absSeat];
     const teamLabel = absSeat % 2 === 0 ? 'А' : 'Б';
     document.getElementById('name' + diff).textContent =
-      p ? `${p.name} (${teamLabel})` : '—';
+      p ? `${p.isBot ? '🤖 ' : ''}${p.name} (${teamLabel})` : '—';
 
     const badge = document.getElementById('badge' + diff);
     if (p && p.bid === 'hidden') {
@@ -716,7 +729,7 @@ function render() {
       else if (taken > bid) pts = taken;
       else pts = -10 * (bid - taken);
       const row = document.createElement('tr');
-      row.innerHTML = `<td>${p.name}${i === mySeat ? ' (вы)' : ''}</td><td>${bid}</td><td>${taken}</td><td>${pts > 0 ? '+' : ''}${pts}</td>`;
+      row.innerHTML = `<td>${p.isBot ? '🤖 ' : ''}${p.name}${i === mySeat ? ' (вы)' : ''}</td><td>${bid}</td><td>${taken}</td><td>${pts > 0 ? '+' : ''}${pts}</td>`;
       table.appendChild(row);
     }
     document.getElementById('nextArea').appendChild(table);
@@ -843,6 +856,16 @@ function deleteRoom() {
   }
 }
 
+function addBot() {
+  if (!ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ type: 'addBot' }));
+}
+
+function removeBot() {
+  if (!ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ type: 'removeBot' }));
+}
+
 // ================== ГОЛОС (WebRTC) ==================
 const voice = {
   initialized: false,
@@ -913,7 +936,9 @@ async function toggleMic() {
 function ensurePeers(isNewJoiner) {
   if (!state || !voice.initialized) return;
   for (let seat = 0; seat < 4; seat++) {
-    if (seat === mySeat || !state.seats[seat]) continue;
+    const p = state.seats[seat];
+    if (seat === mySeat || !p) continue;
+    if (p.isBot) continue; // боты не участвуют в голосе
     if (voice.peers.has(seat)) continue;
 
     if (isNewJoiner) {
@@ -952,7 +977,6 @@ function createPeer(seat, isInitiator) {
   const pc = new RTCPeerConnection({ iceServers: VOICE_STUN });
   voice.peers.set(seat, pc);
 
-  // ВАЖНО: addTrack, а не addTransceiver — чтобы звук шёл в обе стороны
   if (voice.localStream) {
     const track = voice.localStream.getAudioTracks()[0];
     if (track) {

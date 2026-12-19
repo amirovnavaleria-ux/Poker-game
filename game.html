@@ -897,7 +897,7 @@ async function enableVoice() {
   voiceStatus = 'микрофон включён';
   stream.getAudioTracks().forEach(t => { t.enabled = true; });
   await attachLocalTracksToPeers();
-  if (voice.peers.size === 0) ensurePeers();
+  ensurePeers();
   render();
 }
 

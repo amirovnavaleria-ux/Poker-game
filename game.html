@@ -339,6 +339,7 @@ function openWsAndAuth(type, name, pass) {
       renderRooms(msg.rooms);
     } else if (msg.type === 'state') {
       isConnecting = false;
+      const prevCount = state ? state.seats.filter(Boolean).length : 0;
       state = msg;
       mySeat = msg.mySeat;
       if (msg.code) {
@@ -347,6 +348,12 @@ function openWsAndAuth(type, name, pass) {
       }
       showGame();
       render();
+
+      // Если появился новый игрок и голос уже включён — создаём peer'ы БЕЗ offer (ждём offer от новичка)
+      const newCount = state.seats.filter(Boolean).length;
+      if (voice.initialized && newCount > prevCount) {
+        ensurePeers(false);
+      }
     } else if (msg.type === 'voice_offer' || msg.type === 'voice_answer' || msg.type === 'voice_ice') {
       handleVoiceSignal(msg);
     } else if (msg.type === 'left') {
@@ -549,13 +556,11 @@ function render() {
         try { pc.close(); } catch {}
         voice.peers.delete(seat);
         voice.senders.delete(seat);
+        voice.retryCount.delete(seat);
         const audio = document.getElementById('voiceAudio_' + seat);
         if (audio) audio.remove();
       }
     }
-  }
-  if (voice.initialized) {
-    ensurePeers();
   }
 
   document.getElementById('scoreA').textContent = s.scores[0] + s.scores[2];
@@ -839,7 +844,7 @@ function deleteRoom() {
   }
 }
 
-// ================== ГОЛОС (WebRTC, с вашим TURN) ==================
+// ================== ГОЛОС (WebRTC) ==================
 const voice = {
   initialized: false,
   micOn: false,
@@ -848,7 +853,8 @@ const voice = {
   pendingCandidates: new Map(),
   makingOffer: new Map(),
   senders: new Map(),
-  retryTimers: new Map()
+  retryTimers: new Map(),
+  retryCount: new Map()
 };
 
 const VOICE_STUN = [
@@ -894,7 +900,8 @@ async function enableVoice() {
   voiceStatus = 'микрофон включён';
   stream.getAudioTracks().forEach(t => { t.enabled = true; });
   await attachLocalTracksToPeers();
-  ensurePeers();
+  // Этот игрок — «новый» в голосе: он инициирует соединения ко всем
+  ensurePeers(true);
   render();
 }
 
@@ -905,18 +912,16 @@ async function toggleMic() {
   render();
 }
 
-function ensurePeers() {
-  if (!state) return;
+function ensurePeers(isNewJoiner) {
+  if (!state || !voice.initialized) return;
   for (let seat = 0; seat < 4; seat++) {
     if (seat === mySeat || !state.seats[seat]) continue;
     if (voice.peers.has(seat)) continue;
 
-    // Инициатор — только игрок с меньшим seat. Это детерминированно
-    // и исключает одновременные offer'ы (glare).
-    if (mySeat < seat) {
-      createPeer(seat, true);
+    if (isNewJoiner) {
+      createPeer(seat, true);   // новый игрок шлёт offer
     } else {
-      createPeer(seat, false);
+      createPeer(seat, false);  // старые игроки только ждут offer
     }
   }
 }
@@ -937,6 +942,7 @@ function stopVoice() {
   voice.makingOffer.clear();
   voice.senders.clear();
   voice.retryTimers.clear();
+  voice.retryCount.clear();
   if (voice.localStream) {
     voice.localStream.getTracks().forEach(t => t.stop());
     voice.localStream = null;
@@ -986,6 +992,7 @@ function createPeer(seat, isInitiator) {
     const ice = pc.iceConnectionState;
     if (st === 'connected') {
       voiceStatus = 'голос подключён';
+      voice.retryCount.set(seat, 0);
     } else if (st === 'failed' || ice === 'failed') {
       voiceStatus = 'ошибка соединения, переподключаемся...';
       scheduleRetry(seat);
@@ -1004,18 +1011,27 @@ function createPeer(seat, isInitiator) {
 
 function scheduleRetry(seat) {
   if (voice.retryTimers.get(seat)) return;
+  const attempts = (voice.retryCount.get(seat) || 0) + 1;
+  voice.retryCount.set(seat, attempts);
+  if (attempts > 3) {
+    voiceStatus = 'не удалось соединиться с игроком ' + (seat + 1);
+    render();
+    return;
+  }
   const t = setTimeout(() => {
     voice.retryTimers.delete(seat);
     const pc = voice.peers.get(seat);
     if (!pc) return;
     try { pc.restartIce(); } catch {}
     voice.makingOffer.set(seat, false);
+    // Перезапускает только тот, кто был инициатором
     if (mySeat < seat) makeOffer(seat, pc);
   }, 5000);
   voice.retryTimers.set(seat, t);
 }
 
 async function makeOffer(seat, pc) {
+  if (!voice.localStream) return;
   if (voice.makingOffer.get(seat)) return;
   if (pc.signalingState !== 'stable') return;
   voice.makingOffer.set(seat, true);

@@ -554,7 +554,7 @@ function render() {
       }
     }
   }
-  if (voiceAllowedByPhase()) {
+  if (voice.initialized) {
     ensurePeers();
   }
 
@@ -565,7 +565,7 @@ function render() {
 
   if (s.phase === 'waiting') {
     document.getElementById('roundInfo').textContent =
-      `Ожидание игроков... (${s.seats.length}/4) · Комната: ${s.code}`;
+      `Ожидание игроков... (${s.seats.filter(Boolean).length}/4) · Комната: ${s.code}`;
   } else if (s.phase === 'game_over') {
     document.getElementById('roundInfo').textContent = `Игра окончена!`;
   } else {
@@ -580,7 +580,7 @@ function render() {
   }
   if (s.phase === 'waiting') {
     endBtn += ` <button class="btn small" onclick="leaveRoom()">Выйти</button>`;
-  } else if (mySeat === s.ownerSeat || s.seats.length <= 1) {
+  } else if (mySeat === s.ownerSeat || s.seats.filter(Boolean).length <= 1) {
     endBtn += ` <button class="btn small danger" onclick="endGame()">Завершить</button>`;
   }
 
@@ -748,7 +748,7 @@ function render() {
     if (readyNames.length > 0) {
       const info = document.createElement('div');
       info.className = 'msg';
-      info.textContent = `Готовы: ${readyNames.join(', ')} (${readyNames.length}/${s.seats.length})`;
+      info.textContent = `Готовы: ${readyNames.join(', ')} (${readyNames.length}/${s.seats.filter(Boolean).length})`;
       document.getElementById('nextArea').appendChild(info);
     }
 
@@ -910,6 +910,9 @@ function ensurePeers() {
   for (let seat = 0; seat < 4; seat++) {
     if (seat === mySeat || !state.seats[seat]) continue;
     if (voice.peers.has(seat)) continue;
+
+    // Инициатор — только игрок с меньшим seat. Это детерминированно
+    // и исключает одновременные offer'ы (glare).
     if (mySeat < seat) {
       createPeer(seat, true);
     } else {
@@ -968,6 +971,12 @@ function createPeer(seat, isInitiator) {
       document.body.appendChild(audio);
     }
     audio.srcObject = e.streams[0] || new MediaStream([e.track]);
+
+    // iOS: звук в основной динамик
+    if (navigator.audioSession) {
+      try { navigator.audioSession.type = 'play-and-record'; } catch {}
+    }
+
     const p = audio.play();
     if (p && p.catch) p.catch(() => {});
   };
@@ -1001,7 +1010,7 @@ function scheduleRetry(seat) {
     if (!pc) return;
     try { pc.restartIce(); } catch {}
     voice.makingOffer.set(seat, false);
-    makeOffer(seat, pc);
+    if (mySeat < seat) makeOffer(seat, pc);
   }, 5000);
   voice.retryTimers.set(seat, t);
 }
@@ -1034,6 +1043,7 @@ async function handleVoiceSignal(msg) {
       let pc = voice.peers.get(from);
       if (!pc) pc = createPeer(from, false);
 
+      // Glare: если у нас уже был свой offer — откатываем
       if (pc.signalingState === 'have-local-offer') {
         try { await pc.setLocalDescription({ type: 'rollback' }); } catch (e) { console.warn('rollback failed', e); }
       }

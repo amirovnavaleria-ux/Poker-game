@@ -349,7 +349,6 @@ function openWsAndAuth(type, name, pass) {
       showGame();
       render();
 
-      // Если появился новый игрок и голос уже включён — создаём peer'ы БЕЗ offer (ждём offer от новичка)
       const newCount = state.seats.filter(Boolean).length;
       if (voice.initialized && newCount > prevCount) {
         ensurePeers(false);
@@ -900,7 +899,6 @@ async function enableVoice() {
   voiceStatus = 'микрофон включён';
   stream.getAudioTracks().forEach(t => { t.enabled = true; });
   await attachLocalTracksToPeers();
-  // Этот игрок — «новый» в голосе: он инициирует соединения ко всем
   ensurePeers(true);
   render();
 }
@@ -919,9 +917,9 @@ function ensurePeers(isNewJoiner) {
     if (voice.peers.has(seat)) continue;
 
     if (isNewJoiner) {
-      createPeer(seat, true);   // новый игрок шлёт offer
+      createPeer(seat, true);
     } else {
-      createPeer(seat, false);  // старые игроки только ждут offer
+      createPeer(seat, false);
     }
   }
 }
@@ -954,10 +952,15 @@ function createPeer(seat, isInitiator) {
   const pc = new RTCPeerConnection({ iceServers: VOICE_STUN });
   voice.peers.set(seat, pc);
 
-  const transceiver = pc.addTransceiver('audio', { direction: 'sendrecv' });
-  voice.senders.set(seat, transceiver.sender);
-  if (voice.localStream && voice.localStream.getAudioTracks()[0]) {
-    try { transceiver.sender.replaceTrack(voice.localStream.getAudioTracks()[0]); } catch {}
+  // ВАЖНО: addTrack, а не addTransceiver — чтобы звук шёл в обе стороны
+  if (voice.localStream) {
+    const track = voice.localStream.getAudioTracks()[0];
+    if (track) {
+      try {
+        const sender = pc.addTrack(track, voice.localStream);
+        voice.senders.set(seat, sender);
+      } catch (e) { console.warn('addTrack failed', e); }
+    }
   }
 
   pc.onicecandidate = (e) => {
@@ -978,7 +981,6 @@ function createPeer(seat, isInitiator) {
     }
     audio.srcObject = e.streams[0] || new MediaStream([e.track]);
 
-    // iOS: звук в основной динамик
     if (navigator.audioSession) {
       try { navigator.audioSession.type = 'play-and-record'; } catch {}
     }
@@ -1024,7 +1026,6 @@ function scheduleRetry(seat) {
     if (!pc) return;
     try { pc.restartIce(); } catch {}
     voice.makingOffer.set(seat, false);
-    // Перезапускает только тот, кто был инициатором
     if (mySeat < seat) makeOffer(seat, pc);
   }, 5000);
   voice.retryTimers.set(seat, t);
@@ -1059,7 +1060,6 @@ async function handleVoiceSignal(msg) {
       let pc = voice.peers.get(from);
       if (!pc) pc = createPeer(from, false);
 
-      // Glare: если у нас уже был свой offer — откатываем
       if (pc.signalingState === 'have-local-offer') {
         try { await pc.setLocalDescription({ type: 'rollback' }); } catch (e) { console.warn('rollback failed', e); }
       }
@@ -1106,9 +1106,13 @@ async function attachLocalTracksToPeers() {
   const track = voice.localStream.getAudioTracks()[0];
   if (!track) return;
   for (const [seat, pc] of voice.peers.entries()) {
-    const sender = voice.senders.get(seat);
-    if (sender) {
-      try { await sender.replaceTrack(track); } catch {}
+    if (voice.senders.has(seat)) {
+      try { await voice.senders.get(seat).replaceTrack(track); } catch {}
+    } else {
+      try {
+        const sender = pc.addTrack(track, voice.localStream);
+        voice.senders.set(seat, sender);
+      } catch (e) { console.warn('addTrack failed', e); }
     }
   }
 }

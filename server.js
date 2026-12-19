@@ -4,7 +4,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 
 const ADMIN_KEY = 'tyva_admin_2026';
-const EMPTY_ROOM_TIMEOUT = 3 * 60 * 1000; // 3 минуты
+const EMPTY_ROOM_TIMEOUT = 3 * 60 * 1000;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -239,7 +239,6 @@ function addTimer(room, fn, ms) {
 function broadcast(room) {
   const allBidsIn = room.phase === 'playing' || room.phase === 'scoring' || room.phase === 'game_over';
 
-  // Всегда 4 места (0..3), пустые — null
   const seatsArr = [0, 1, 2, 3].map(seat => {
     const pl = room.players.find(p => p.seat === seat);
     if (!pl) return null;
@@ -247,6 +246,7 @@ function broadcast(room) {
       seat: pl.seat,
       name: pl.name,
       connected: pl.connected,
+      isBot: !!pl.isBot,
       bid: allBidsIn ? pl.bid : (pl.bid !== null ? 'hidden' : null),
       tricks: pl.tricks,
       cardsLeft: pl.hand.length
@@ -254,6 +254,7 @@ function broadcast(room) {
   });
 
   for (const p of room.players) {
+    if (p.isBot) continue;
     if (p.ws && p.ws.readyState === 1) {
       p.ws.send(JSON.stringify({
         type: 'state',
@@ -317,16 +318,51 @@ function startRound(room) {
   room.phase = 'bidding';
   room.turn = room.dealer;
   broadcast(room);
-  scheduleHumanBidTimeout(room);
+  scheduleBidTimeout(room);
+  scheduleBotBids(room);
 }
 
-function scheduleHumanBidTimeout(room) {
+function botBidValue(hand) {
+  let count = 0;
+  for (const c of hand) {
+    if (isTrump(c)) count++;
+    else if (c.rank === 'A' || c.rank === 'K') count++;
+  }
+  if (count > 7) count = 7;
+  return count;
+}
+
+function scheduleBotBids(room) {
+  for (const p of room.players) {
+    if (!p.isBot) continue;
+    if (p.bid !== null) continue;
+    addTimer(room, () => {
+      if (room.phase !== 'bidding') return;
+      if (p.bid !== null) return;
+      p.bid = botBidValue(p.hand);
+      if (room.players.every(pl => pl.bid !== null)) {
+        room.bids = room.players.map(pl => pl.bid);
+        room.phase = 'playing';
+        room.turn = room.dealer;
+        broadcast(room);
+        schedulePlayTimeout(room);
+        scheduleBotPlay(room);
+      } else {
+        broadcast(room);
+        scheduleBidTimeout(room);
+        scheduleBotBids(room);
+      }
+    }, 1200);
+  }
+}
+
+function scheduleBidTimeout(room) {
   addTimer(room, () => {
     if (room.phase !== 'bidding') return;
     let changed = false;
     for (const p of room.players) {
       if (p.bid === null) {
-        p.bid = 0;
+        p.bid = p.isBot ? botBidValue(p.hand) : 0;
         changed = true;
       }
     }
@@ -336,7 +372,8 @@ function scheduleHumanBidTimeout(room) {
         room.phase = 'playing';
         room.turn = room.dealer;
         broadcast(room);
-        scheduleHumanPlayTimeout(room);
+        schedulePlayTimeout(room);
+        scheduleBotPlay(room);
       } else {
         broadcast(room);
       }
@@ -392,7 +429,7 @@ function legalPlay(room, player, card) {
   return true;
 }
 
-function scheduleHumanPlayTimeout(room) {
+function schedulePlayTimeout(room) {
   if (room.turnTimer) clearTimeout(room.turnTimer);
   const expectedTurn = room.turn;
 
@@ -406,6 +443,21 @@ function scheduleHumanPlayTimeout(room) {
     const card = legal[Math.floor(Math.random() * legal.length)];
     playCard(room, current, card);
   }, 60000);
+}
+
+function scheduleBotPlay(room) {
+  const current = room.players.find(p => p.seat === room.turn);
+  if (!current || !current.isBot) return;
+
+  addTimer(room, () => {
+    if (room.phase !== 'playing') return;
+    const bot = room.players.find(p => p.seat === room.turn);
+    if (!bot || !bot.isBot) return;
+    const legal = bot.hand.filter(c => legalPlay(room, bot, c));
+    if (legal.length === 0) return;
+    const card = legal[Math.floor(Math.random() * legal.length)];
+    playCard(room, bot, card);
+  }, 1500);
 }
 
 function playCard(room, player, card) {
@@ -450,13 +502,15 @@ function playCard(room, player, card) {
         scoreRound(room);
       } else {
         broadcast(room);
-        scheduleHumanPlayTimeout(room);
+        schedulePlayTimeout(room);
+        scheduleBotPlay(room);
       }
     }, 700);
   } else {
     room.turn = (player.seat + 1) % 4;
     broadcast(room);
-    scheduleHumanPlayTimeout(room);
+    schedulePlayTimeout(room);
+    scheduleBotPlay(room);
   }
 }
 
@@ -500,6 +554,7 @@ function recordStats(room) {
   const teamA = room.scores[0] + room.scores[2];
   const teamB = room.scores[1] + room.scores[3];
   room.players.forEach((p) => {
+    if (p.isBot) return;
     if (!p.name) return;
     const u = users[p.name];
     if (!u) return;
@@ -519,7 +574,6 @@ function removePlayerFromRoom(room, player) {
 
   const wasOwner = room.ownerSeat === player.seat;
   room.players.splice(idx, 1);
-  // ВАЖНО: не меняем seat у оставшихся игроков!
 
   if (room.players.length === 0) {
     if (wasOwner) room.ownerName = player.name;
@@ -625,7 +679,6 @@ wss.on('connection', (ws) => {
         return;
       }
 
-      // Назначаем первый свободный seat (0..3)
       let seat = 0;
       while (room.players.some(p => p.seat === seat)) seat++;
 
@@ -669,7 +722,7 @@ wss.on('connection', (ws) => {
         }
         if (!room.paid) {
           const owner = room.players.find(p => p.seat === room.ownerSeat);
-          const u = owner && users[owner.name];
+          const u = owner && !owner.isBot ? users[owner.name] : null;
           if (!u || (u.coins || 0) < 1) {
             ws.send(JSON.stringify({ type: 'error', message: 'У создателя комнаты недостаточно монет' }));
             room.players.pop();
@@ -692,6 +745,74 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (data.type === 'addBot') {
+      if (!room || !player) return;
+      if (player.seat !== room.ownerSeat) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Добавлять ботов может только создатель' }));
+        return;
+      }
+      if (room.players.length >= 4) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Комната заполнена' }));
+        return;
+      }
+      let seat = 0;
+      while (room.players.some(p => p.seat === seat)) seat++;
+      const botNumber = room.players.filter(p => p.isBot).length + 1;
+      const bot = {
+        id: 'bot_' + Math.random().toString(36).slice(2),
+        name: 'Бот ' + botNumber,
+        ws: null,
+        seat,
+        hand: [],
+        bid: null,
+        tricks: 0,
+        score: 0,
+        connected: true,
+        isBot: true,
+        disconnectTimer: null
+      };
+      room.players.push(bot);
+
+      if (room.players.length === 4 && room.phase === 'waiting') {
+        if (!room.paid) {
+          const owner = room.players.find(p => p.seat === room.ownerSeat);
+          const u = owner && !owner.isBot ? users[owner.name] : null;
+          if (!u || (u.coins || 0) < 1) {
+            ws.send(JSON.stringify({ type: 'error', message: 'У создателя комнаты недостаточно монет' }));
+            room.players.pop();
+            return;
+          }
+          u.coins = (u.coins || 0) - 1;
+          saveJson(USERS_FILE, users);
+          room.paid = true;
+          globalStats.totalJoins = (globalStats.totalJoins || 0) + 1;
+          globalStats.totalGames = (globalStats.totalGames || 0) + 1;
+          saveJson(STATS_FILE, globalStats);
+        }
+        room.dealer = Math.floor(Math.random() * 4);
+        room.finished = false;
+        room.readySeats = [];
+        startRound(room);
+      } else {
+        broadcast(room);
+      }
+      return;
+    }
+
+    if (data.type === 'removeBot') {
+      if (!room || !player) return;
+      if (player.seat !== room.ownerSeat) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Убирать ботов может только создатель' }));
+        return;
+      }
+      const botIdx = [...room.players].reverse().findIndex(p => p.isBot);
+      if (botIdx === -1) return;
+      const realIdx = room.players.length - 1 - botIdx;
+      room.players.splice(realIdx, 1);
+      broadcast(room);
+      return;
+    }
+
     if (!room || !player) {
       // no-op
     }
@@ -706,12 +827,11 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    // ===== ГОЛОС (WebRTC-сигнализация) =====
     if (data.type === 'voice_offer' || data.type === 'voice_answer' || data.type === 'voice_ice') {
       if (!room || !player) return;
       const targetSeat = Number(data.to);
       const target = room.players.find(p => p.seat === targetSeat);
-      if (!target || !target.ws || target.ws.readyState !== 1) return;
+      if (!target || target.isBot || !target.ws || target.ws.readyState !== 1) return;
       target.ws.send(JSON.stringify({
         type: data.type,
         from: player.seat,
@@ -735,10 +855,12 @@ wss.on('connection', (ws) => {
         room.phase = 'playing';
         room.turn = room.dealer;
         broadcast(room);
-        scheduleHumanPlayTimeout(room);
+        schedulePlayTimeout(room);
+        scheduleBotPlay(room);
       } else {
         broadcast(room);
-        scheduleHumanBidTimeout(room);
+        scheduleBidTimeout(room);
+        scheduleBotBids(room);
       }
       return;
     }
@@ -801,7 +923,7 @@ wss.on('connection', (ws) => {
       }
       if (target.emptyTimer) clearTimeout(target.emptyTimer);
       for (const p of target.players) {
-        if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify({ type: 'left' }));
+        if (!p.isBot && p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify({ type: 'left' }));
       }
       rooms.delete(code);
       broadcastRoomList();

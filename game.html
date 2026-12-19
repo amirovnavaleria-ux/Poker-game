@@ -1009,7 +1009,7 @@ async function makeOffer(seat, pc) {
   if (voice.makingOffer.get(seat)) return;
   voice.makingOffer.set(seat, true);
   try {
-    const offer = await pc.createOffer();
+    const offer = await pc.createOffer({ iceRestart: true });
     await pc.setLocalDescription(offer);
     ws.send(JSON.stringify({ type: 'voice_offer', to: seat, sdp: pc.localDescription }));
     voiceStatus = 'отправлен offer, ждём ответ...';
@@ -1031,7 +1031,6 @@ async function handleVoiceSignal(msg) {
       render();
       let pc = voice.peers.get(from);
       if (!pc) pc = createPeer(from, false);
-      if (pc.signalingState === 'have-local-offer') return;
       await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);

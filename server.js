@@ -575,6 +575,17 @@ function removePlayerFromRoom(room, player) {
   const wasOwner = room.ownerSeat === player.seat;
   room.players.splice(idx, 1);
 
+  const hasBots = room.players.some(p => p.isBot);
+  const humansLeft = room.players.filter(p => !p.isBot).length;
+
+  if (room.players.length === 0 || (wasOwner && hasBots) || (hasBots && humansLeft === 0)) {
+    // Комната с ботами удаляется сразу, если ушёл создатель или живых не осталось
+    if (room.emptyTimer) clearTimeout(room.emptyTimer);
+    rooms.delete(room.code);
+    broadcastRoomList();
+    return;
+  }
+
   if (room.players.length === 0) {
     if (wasOwner) room.ownerName = player.name;
     room.readySeats = [];

@@ -216,7 +216,8 @@ function makeRoom(code) {
     started: false,
     paid: false,
     readySeats: [],
-    emptyTimer: null
+    emptyTimer: null,
+    playedCards: new Set()
   };
 }
 
@@ -317,17 +318,36 @@ function startRound(room) {
   room.lastTrickWinner = null;
   room.phase = 'bidding';
   room.turn = room.dealer;
+  room.playedCards = new Set();
   broadcast(room);
   scheduleBidTimeout(room);
   scheduleBotBids(room);
 }
 
-function botBidValue(hand) {
+function botBidValue(room, hand) {
   let count = 0;
+
+  // Тузы (кроме пикового) — +1
   for (const c of hand) {
-    if (isTrump(c)) count++;
-    else if (c.rank === 'A' || c.rank === 'K') count++;
+    if (c.rank === 'A' && c.key !== 'S') count++;
   }
+
+  // 6♠ — +1 (старший козырь, не бьётся)
+  if (hand.some(c => c.key === 'S' && c.rank === '6')) count++;
+
+  // 6♣ — +1 только если 6♠ уже вышла (в этой раздаче)
+  if (hand.some(c => isSixClubs(c)) && room.playedCards.has('6S')) {
+    count++;
+  }
+
+  // Старшие пики (A♠, K♠, Q♠) — +1, если пик 2+ и это не 6♠
+  const spades = hand.filter(c => c.key === 'S');
+  if (spades.length >= 2) {
+    for (const c of spades) {
+      if (c.rank === 'A' || c.rank === 'K' || c.rank === 'Q') count++;
+    }
+  }
+
   if (count > 7) count = 7;
   return count;
 }
@@ -339,7 +359,7 @@ function scheduleBotBids(room) {
     addTimer(room, () => {
       if (room.phase !== 'bidding') return;
       if (p.bid !== null) return;
-      p.bid = botBidValue(p.hand);
+      p.bid = botBidValue(room, p.hand);
       if (room.players.every(pl => pl.bid !== null)) {
         room.bids = room.players.map(pl => pl.bid);
         room.phase = 'playing';
@@ -362,7 +382,7 @@ function scheduleBidTimeout(room) {
     let changed = false;
     for (const p of room.players) {
       if (p.bid === null) {
-        p.bid = p.isBot ? botBidValue(p.hand) : 0;
+        p.bid = p.isBot ? botBidValue(room, p.hand) : 0;
         changed = true;
       }
     }
@@ -390,8 +410,6 @@ function legalPlay(room, player, card) {
   const firstIsSixSpades = firstCard.key === 'S' && firstCard.rank === '6';
   const firstIsSixClubs = firstCard.key === 'C' && firstCard.rank === '6';
 
-  // Абсолютное исключение: если единственный козырь — 6♠,
-  // можно сыграть любую карту, даже не следуя масти лида.
   const trumps = player.hand.filter(c => isTrump(c));
   const onlySixSpades =
     trumps.length === 1 && trumps[0].key === 'S' && trumps[0].rank === '6';
@@ -448,6 +466,81 @@ function schedulePlayTimeout(room) {
   }, 60000);
 }
 
+function botPlayCard(room, bot) {
+  const legal = bot.hand.filter(c => legalPlay(room, bot, c));
+  if (legal.length === 0) return null;
+
+  const trick = room.trick;
+  const lead = room.leadSuit;
+  const firstCard = trick[0]?.card;
+  const firstIsSixSpades = firstCard && firstCard.key === 'S' && firstCard.rank === '6';
+  const firstIsSixClubs = firstCard && firstCard.key === 'C' && firstCard.rank === '6';
+
+  // Если ходит первым — ходит старшей картой (туз, король, дама)
+  if (trick.length === 0) {
+    const order = { 'A': 14, 'K': 13, 'Q': 12, 'J': 11, '10': 10, '9': 9, '8': 8, '7': 7, '6': 6 };
+    legal.sort((a, b) => (order[b.rank] || 0) - (order[a.rank] || 0));
+    return legal[0];
+  }
+
+  // Если в взятке уже есть 6♠ или 6♣ — не тратим старший козырь (если можем сыграть масть лида или младшую)
+  const hasSixSpadesInTrick = trick.some(t => t.card.key === 'S' && t.card.rank === '6');
+  const hasSixClubsInTrick = trick.some(t => t.card.key === 'C' && t.card.rank === '6');
+
+  // Если можем побить взятку старшим козырем (не 6♠/6♣) — бьём
+  const trumpsInHand = bot.hand.filter(c => isTrump(c));
+  const seniorTrumps = trumpsInHand.filter(c =>
+    !(c.key === 'S' && c.rank === '6') && !(c.key === 'C' && c.rank === '6')
+  );
+
+  // Находим текущего победителя взятки
+  let best = null;
+  for (const t of trick) {
+    const c = t.card;
+    const isTrumpCard = isTrump(c);
+    const isLeadSuit = c.key === lead && !(lead === 'C' && isSixClubs(c));
+    if (!isLeadSuit && !isTrumpCard) continue;
+    if (!best) { best = t; continue; }
+    const bestTrump = isTrump(best.card);
+    if (isTrumpCard && !bestTrump) { best = t; continue; }
+    if (!isTrumpCard && bestTrump) continue;
+    if (cardValue(c) > cardValue(best.card)) best = t;
+  }
+
+  // Если в взятке уже есть 6♠/6♣ — не тратим старший козырь, играем масть лида или младшую
+  if (hasSixSpadesInTrick || hasSixClubsInTrick) {
+    const leadCards = legal.filter(c => c.key === lead && !isSixClubs(c));
+    if (leadCards.length > 0) {
+      leadCards.sort((a, b) => cardValue(a) - cardValue(b));
+      return leadCards[0];
+    }
+    legal.sort((a, b) => cardValue(a) - cardValue(b));
+    return legal[0];
+  }
+
+  // Если можем побить взятку старшим козырем — бьём (самым младшим из старших)
+  if (best && !isTrump(best.card) && seniorTrumps.length > 0) {
+    seniorTrumps.sort((a, b) => cardValue(a) - cardValue(b));
+    const candidate = seniorTrumps[0];
+    if (legal.some(c => c.id === candidate.id)) return candidate;
+  }
+
+  // Если можем побить взятку картой масти лида — бьём старшей из подходящих
+  if (best) {
+    const leadBeaters = legal.filter(c =>
+      c.key === lead && !isSixClubs(c) && cardValue(c) > cardValue(best.card)
+    );
+    if (leadBeaters.length > 0) {
+      leadBeaters.sort((a, b) => cardValue(a) - cardValue(b));
+      return leadBeaters[0];
+    }
+  }
+
+  // Иначе — младшая легальная карта
+  legal.sort((a, b) => cardValue(a) - cardValue(b));
+  return legal[0];
+}
+
 function scheduleBotPlay(room) {
   const current = room.players.find(p => p.seat === room.turn);
   if (!current || !current.isBot) return;
@@ -456,9 +549,8 @@ function scheduleBotPlay(room) {
     if (room.phase !== 'playing') return;
     const bot = room.players.find(p => p.seat === room.turn);
     if (!bot || !bot.isBot) return;
-    const legal = bot.hand.filter(c => legalPlay(room, bot, c));
-    if (legal.length === 0) return;
-    const card = legal[Math.floor(Math.random() * legal.length)];
+    const card = botPlayCard(room, bot);
+    if (!card) return;
     playCard(room, bot, card);
   }, 1500);
 }
@@ -472,6 +564,7 @@ function playCard(room, player, card) {
   const idx = player.hand.findIndex(c => c.id === card.id);
   if (idx === -1) return;
   player.hand.splice(idx, 1);
+  room.playedCards.add(card.id);
 
   if (room.trick.length === 0) room.leadSuit = card.key;
   room.trick.push({ seat: player.seat, card });

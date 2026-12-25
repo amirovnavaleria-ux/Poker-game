@@ -390,6 +390,13 @@ function legalPlay(room, player, card) {
   const firstIsSixSpades = firstCard.key === 'S' && firstCard.rank === '6';
   const firstIsSixClubs = firstCard.key === 'C' && firstCard.rank === '6';
 
+  // Абсолютное исключение: если единственный козырь — 6♠,
+  // можно сыграть любую карту, даже не следуя масти лида.
+  const trumps = player.hand.filter(c => isTrump(c));
+  const onlySixSpades =
+    trumps.length === 1 && trumps[0].key === 'S' && trumps[0].rank === '6';
+  if (onlySixSpades) return true;
+
   if (firstIsSixClubs) {
     const hasTrump = player.hand.some(c => isTrump(c));
     if (hasTrump) return isTrump(card);
@@ -418,11 +425,7 @@ function legalPlay(room, player, card) {
   const hasLead = player.hand.some(c => c.key === lead && !isSixClubs(c));
   if (hasLead) return card.key === lead && !isSixClubs(card);
 
-  const trumps = player.hand.filter(c => isTrump(c));
   if (trumps.length > 0) {
-    const onlySixSpades =
-      trumps.length === 1 && trumps[0].key === 'S' && trumps[0].rank === '6';
-    if (onlySixSpades) return true;
     return isTrump(card);
   }
 
@@ -579,7 +582,6 @@ function removePlayerFromRoom(room, player) {
   const humansLeft = room.players.filter(p => !p.isBot).length;
 
   if (room.players.length === 0 || (wasOwner && hasBots) || (hasBots && humansLeft === 0)) {
-    // Комната с ботами удаляется сразу, если ушёл создатель или живых не осталось
     if (room.emptyTimer) clearTimeout(room.emptyTimer);
     rooms.delete(room.code);
     broadcastRoomList();
